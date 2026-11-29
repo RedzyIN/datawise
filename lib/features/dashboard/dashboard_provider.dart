@@ -90,6 +90,29 @@ class DashboardProvider extends ChangeNotifier {
   DashboardDataLimitStatus dataLimit = DashboardDataLimitStatus.none;
 
   Map<DateTime, int> dailyUsage = const {};
+
+  /// Pemakaian efektif yang berasal dari catatan tersimpan di repository.
+  ///
+  /// Berbeda dari [dailyUsage], peta ini tidak memuat statistik perangkat
+  /// sementara hari ini, sehingga Analitik hanya menggambar data nyata.
+  Map<DateTime, int> storedDailyUsage = const {};
+
+  /// Sisa kuota paket aktif.
+  ///
+  /// Hasil Planner dipakai bila tersedia. Selama Planner belum menghasilkan
+  /// angka, sisa dihitung dari kuota paket dikurangi pemakaian efektif agar
+  /// prediksi tetap dapat memakai data nyata.
+  int get remainingBytes {
+    final p = package;
+    if (p == null) return 0;
+
+    final planned = plan;
+    if (planned != null) return planned.remainingBytes;
+
+    final remaining = p.advertisedTotalQuotaBytes - totalUsedBytes;
+    return remaining < 0 ? 0 : remaining;
+  }
+
   String? errorMessage;
 
   int totalUsedBytes = 0;
@@ -131,6 +154,7 @@ class DashboardProvider extends ChangeNotifier {
     dataLimit = DashboardDataLimitStatus.none;
 
     dailyUsage = const {};
+    storedDailyUsage = const {};
     totalUsedBytes = 0;
 
     planUnavailable = false;
@@ -240,6 +264,13 @@ class DashboardProvider extends ChangeNotifier {
             (sum, record) => sum + record.totalBytes,
           ),
       };
+      // Analytics hanya menggunakan catatan historis,
+      // tidak memasukkan statistik sesi hari ini.
+      final loadedStoredDaily = Map<DateTime, int>.from(loadedDaily);
+
+      if (lastReading != null) {
+        loadedStoredDaily.remove(today);
+      }
 
       final totalUsed = loadedDaily.values.fold<int>(
         0,
@@ -450,13 +481,13 @@ class DashboardProvider extends ChangeNotifier {
       // Perbarui seluruh state setelah proses pemuatan selesai.
       package = active;
       records = loadedRecords;
-
       categoryUsage = loadedCategoryUsage;
       unclassifiedAppBytes = unclassifiedApp;
       unmappedDeviceBytes = unmappedDevice;
 
       dataLimit = loadedDataLimit;
       dailyUsage = loadedDaily;
+      storedDailyUsage = loadedStoredDaily;
       totalUsedBytes = totalUsed;
 
       plan = plannerResult;
