@@ -9,8 +9,11 @@ import '../../core/theme_provider.dart';
 import '../alerts/alert_history_page.dart';
 import '../alerts/alert_simulation_page.dart';
 import '../auth/auth_provider.dart';
+import '../schedule/usage_schedule_page.dart';
 import 'color_palette_page.dart';
 import 'settings_provider.dart';
+import 'widgets/internet_settings_tile.dart';
+import 'widgets/notification_permission_tile.dart';
 import 'widgets/usage_permission_tile.dart';
 
 class SettingsPage extends StatefulWidget {
@@ -87,24 +90,6 @@ class _SettingsPageState extends State<SettingsPage> {
 
     ScaffoldMessenger.of(context)
         .showSnackBar(SnackBar(content: Text(message)));
-  }
-
-  Future<void> _openInternetSettings(
-    BuildContext context,
-    SettingsProvider settings,
-  ) async {
-    await settings.openInternetSettings();
-
-    if (!context.mounted) return;
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text(
-          'Membuka pengaturan internet Android. Kembali ke DATAWISE setelah '
-          'selesai.',
-        ),
-      ),
-    );
   }
 
   @override
@@ -245,17 +230,33 @@ class _SettingsPageState extends State<SettingsPage> {
         // SLOT-C: izin penggunaan data
         const UsagePermissionTile(),
 
-        // Internet Settings Shortcut: fungsi Android sudah tersedia di
-        // UsageService.openInternetSettings().
+        // SLOT-C: Internet Settings Shortcut (FUT-04)
+        const InternetSettingsTile(),
+
+        // Jadwal pengingat pemakaian (FUT-06) milik Anggota C.
         ListTile(
-          leading: const Icon(Icons.wifi),
-          title: const Text('Pengaturan Internet'),
+          leading: const Icon(Icons.alarm_outlined),
+          title: const Text('Jadwal Penggunaan'),
           subtitle: const Text(
-            'Buka pengaturan jaringan dan data seluler Android',
+            'Pengingat cek kuota pada jam tertentu tanpa memutus koneksi',
           ),
-          trailing: const Icon(Icons.open_in_new),
-          onTap: () => _openInternetSettings(context, settings),
+          trailing: const Icon(Icons.chevron_right),
+          enabled: user != null,
+          onTap: user == null
+              ? null
+              : () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const UsageSchedulePage(),
+                    ),
+                  );
+                },
         ),
+
+        // Status izin Android yang sebenarnya (berbeda dengan preferensi
+        // aplikasi di bawah).
+        const NotificationPermissionTile(),
 
         // Preferensi notifikasi aplikasi (berbeda dengan izin Android).
         SwitchListTile(

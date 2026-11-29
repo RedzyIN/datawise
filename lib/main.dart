@@ -13,8 +13,10 @@ import 'core/routes.dart';
 import 'core/theme.dart';
 import 'core/theme_provider.dart';
 import 'features/auth/auth_provider.dart';
+import 'features/schedule/usage_schedule_provider.dart';
 import 'firebase_options.dart';
 import 'services/data_limit_background_service.dart';
+import 'services/package_reminder_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -55,18 +57,38 @@ class _ThemeModeApp extends StatefulWidget {
 
 class _ThemeModeAppState extends State<_ThemeModeApp> {
   String? _lastUid;
-  bool _themeSynced = false;
+  bool _sessionSynced = false;
 
-  /// Memuat tema sesuai akun yang sedang login.
-  void _syncTheme(String? uid) {
-    if (_themeSynced && uid == _lastUid) return;
+  /// Memuat state yang bergantung pada akun: tema dan pengingat jadwal.
+  ///
+  /// Pengingat didaftarkan ulang setiap sesi dimulai (aplikasi dibuka, akun
+  /// berganti, atau izin notifikasi baru diberikan) tanpa menunggu halaman
+  /// Jadwal Penggunaan dibuka. Scheduled notification sendiri tetap disimpan
+  /// Android, sehingga pengingat tetap berbunyi saat aplikasi ditutup.
+  void _syncSession(String? uid) {
+    if (_sessionSynced && uid == _lastUid) return;
 
-    _themeSynced = true;
+    _sessionSynced = true;
     _lastUid = uid;
 
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        context.read<ThemeProvider>().loadForUser(uid);
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+
+      final themeProvider = context.read<ThemeProvider>();
+      final scheduleProvider = context.read<UsageScheduleProvider>();
+      final packageReminders = context.read<PackageReminderService>();
+
+      await themeProvider.loadForUser(uid);
+
+      if (uid == null) return;
+
+      await scheduleProvider.loadForUser(uid);
+
+      // Pengingat masa aktif paket didaftarkan ulang setiap sesi dimulai.
+      try {
+        await packageReminders.syncForUser(uid);
+      } catch (error) {
+        debugPrint('[DATAWISE] gagal menyelaraskan pengingat paket: $error');
       }
     });
   }
@@ -75,7 +97,7 @@ class _ThemeModeAppState extends State<_ThemeModeApp> {
   Widget build(BuildContext context) {
     return Consumer<AuthProvider>(
       builder: (context, auth, child) {
-        _syncTheme(auth.currentUser?.uid);
+        _syncSession(auth.currentUser?.uid);
 
         return Consumer<ThemeProvider>(
           builder: (context, themeProvider, child) {

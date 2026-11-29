@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import '../../models/models.dart';
 import '../../repositories/settings_repository.dart';
 import '../../services/data_export_service.dart';
+import '../../services/local_notification_service.dart';
 import '../../services/usage_service.dart';
 
 /// Status satu proses ekspor data.
@@ -17,17 +18,24 @@ class SettingsProvider extends ChangeNotifier {
   SettingsProvider(
     this._settingsRepository,
     this._usageService,
-    this._exportService,
-  );
+    this._exportService, [
+    this._notifications,
+  ]);
 
   final SettingsRepository _settingsRepository;
   final UsageService _usageService;
   final DataExportService _exportService;
 
+  /// Infrastruktur notifikasi lokal; opsional agar pengujian tidak memerlukan
+  /// plugin Android.
+  final LocalNotificationService? _notifications;
+
   String? _userId;
   bool _notificationsEnabled = true;
   bool _usagePermissionGranted = false;
   bool _isCheckingPermission = false;
+  bool _notificationsAllowed = false;
+  bool _isCheckingNotificationPermission = false;
   DataExportStatus _exportStatus = DataExportStatus.idle;
   String? _exportMessage;
   String? _errorMessage;
@@ -43,6 +51,12 @@ class SettingsProvider extends ChangeNotifier {
   bool get usagePermissionGranted => _usagePermissionGranted;
 
   bool get isCheckingPermission => _isCheckingPermission;
+
+  /// Status izin POST_NOTIFICATIONS Android yang sebenarnya.
+  bool get notificationsAllowed => _notificationsAllowed;
+
+  bool get isCheckingNotificationPermission =>
+      _isCheckingNotificationPermission;
 
   DataExportStatus get exportStatus => _exportStatus;
 
@@ -76,6 +90,7 @@ class SettingsProvider extends ChangeNotifier {
 
     if (uid == null) {
       await refreshUsagePermission();
+      await refreshNotificationPermission();
       return;
     }
 
@@ -87,6 +102,7 @@ class SettingsProvider extends ChangeNotifier {
     _notify();
 
     await refreshUsagePermission();
+    await refreshNotificationPermission();
   }
 
   /// Menyimpan preferensi notifikasi aplikasi.
@@ -135,6 +151,43 @@ class SettingsProvider extends ChangeNotifier {
     _notify();
   }
 
+  /// Membaca status izin notifikasi Android tanpa memunculkan dialog.
+  Future<void> refreshNotificationPermission() async {
+    final service = _notifications;
+    if (service == null || _isCheckingNotificationPermission) return;
+
+    _isCheckingNotificationPermission = true;
+    _notify();
+
+    final allowed = await service.notificationsAllowed();
+
+    if (_disposed) return;
+
+    _notificationsAllowed = allowed;
+    _isCheckingNotificationPermission = false;
+    _notify();
+  }
+
+  /// Meminta izin notifikasi Android (dialog sistem pada Android 13+).
+  Future<void> requestNotificationPermission() async {
+    final service = _notifications;
+    if (service == null) return;
+
+    _isCheckingNotificationPermission = true;
+    _notify();
+
+    try {
+      await service.requestPermission();
+    } catch (error, stack) {
+      debugPrint('[DATAWISE settings] gagal meminta izin notifikasi: $error');
+      debugPrintStack(stackTrace: stack, label: '[DATAWISE settings]');
+    }
+
+    _isCheckingNotificationPermission = false;
+
+    await refreshNotificationPermission();
+  }
+
   /// Membuka halaman Usage Access Android, lalu memeriksa ulang statusnya.
   ///
   /// Pemeriksaan setelah kembali ke aplikasi dilakukan pemanggil melalui
@@ -145,8 +198,8 @@ class SettingsProvider extends ChangeNotifier {
   }
 
   /// Membuka pengaturan internet Android melalui UsageService yang sudah
-  /// tersedia (MethodChannel `datawise/usage`).
-  Future<void> openInternetSettings() => _usageService.openInternetSettings();
+  /// tersedia (MethodChannel `datawise/usage`). `false` berarti gagal dibuka.
+  Future<bool> openInternetSettings() => _usageService.openInternetSettings();
 
   /// Membuat dan membagikan backup milik akun aktif.
   Future<void> exportData() async {

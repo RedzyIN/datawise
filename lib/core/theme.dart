@@ -27,6 +27,92 @@ abstract final class AppPalette {
   static const Color errorGelap = Color(0xFFFF8A80);
 }
 
+/// Warna status semantik: aman, peringatan, bahaya, dan netral.
+///
+/// Sengaja TERPISAH dari [ThemePalette] dan [AppPageColors]. Warna Custom Theme
+/// hanya boleh mengubah brand, permukaan, dan teks; badge status harus tetap
+/// hijau/amber/merah agar maknanya tidak berubah ketika pengguna memilih palet
+/// merah atau ungu.
+final class AppStatusColors extends ThemeExtension<AppStatusColors> {
+  static AppStatusColors of(BuildContext context) {
+    final theme = Theme.of(context);
+
+    return theme.extension<AppStatusColors>() ??
+        (theme.brightness == Brightness.dark ? dark : light);
+  }
+
+  static const AppStatusColors light = AppStatusColors._(
+    safe: Color(0xFF1B7F4D),
+    safeBackground: Color(0xFFDCF4E4),
+    warning: Color(0xFF9A5B00),
+    warningBackground: Color(0xFFFFF1D6),
+    danger: Color(0xFFB3261E),
+    dangerBackground: Color(0xFFFFDAD6),
+    neutral: Color(0xFF5D6B68),
+    neutralBackground: Color(0xFFECEFEE),
+    isDark: false,
+  );
+
+  static const AppStatusColors dark = AppStatusColors._(
+    safe: Color(0xFF7FE3A6),
+    safeBackground: Color(0xFF16321F),
+    warning: Color(0xFFFFC46B),
+    warningBackground: Color(0xFF33260F),
+    danger: Color(0xFFFFB4AB),
+    dangerBackground: Color(0xFF44201D),
+    neutral: Color(0xFFAEBDB9),
+    neutralBackground: Color(0xFF232E2C),
+    isDark: true,
+  );
+
+  const AppStatusColors._({
+    required this.safe,
+    required this.safeBackground,
+    required this.warning,
+    required this.warningBackground,
+    required this.danger,
+    required this.dangerBackground,
+    required this.neutral,
+    required this.neutralBackground,
+    required this.isDark,
+  });
+
+  /// Warna teks/ikon status aman (hijau tetap).
+  final Color safe;
+
+  /// Warna latar status aman (hijau tetap).
+  final Color safeBackground;
+
+  /// Warna teks/ikon status peringatan (amber tetap).
+  final Color warning;
+
+  /// Warna latar status peringatan (amber tetap).
+  final Color warningBackground;
+
+  /// Warna teks/ikon status bahaya (merah tetap).
+  final Color danger;
+
+  /// Warna latar status bahaya (merah tetap).
+  final Color dangerBackground;
+
+  /// Warna status netral/informasi.
+  final Color neutral;
+
+  /// Warna latar status netral/informasi.
+  final Color neutralBackground;
+
+  final bool isDark;
+
+  @override
+  AppStatusColors copyWith() => this;
+
+  @override
+  AppStatusColors lerp(covariant AppStatusColors? other, double t) {
+    if (other == null) return this;
+    return t < 0.5 ? this : other;
+  }
+}
+
 final class AppPageColors extends ThemeExtension<AppPageColors> {
   static AppPageColors of(BuildContext context) {
     final theme = Theme.of(context);
@@ -268,7 +354,10 @@ ThemeData buildAppTheme() {
         borderSide: const BorderSide(color: teal, width: 1.5),
       ),
     ),
-    extensions: const <ThemeExtension<dynamic>>[AppPageColors.light],
+    extensions: const <ThemeExtension<dynamic>>[
+      AppPageColors.light,
+      AppStatusColors.light,
+    ],
   );
 }
 
@@ -423,7 +512,10 @@ ThemeData buildDarkAppTheme() {
         borderSide: const BorderSide(color: AppPalette.errorGelap, width: 1.5),
       ),
     ),
-    extensions: const <ThemeExtension<dynamic>>[AppPageColors.dark],
+    extensions: const <ThemeExtension<dynamic>>[
+      AppPageColors.dark,
+      AppStatusColors.dark,
+    ],
   );
 }
 
@@ -652,6 +744,10 @@ ThemeData buildPaletteAppTheme(ThemePalette palette, {required bool isDark}) {
       linearTrackColor: pageColors.surfaceAlt,
     ),
 
-    extensions: <ThemeExtension<dynamic>>[pageColors],
+    // Warna status tetap memakai token semantik, bukan turunan palet pengguna.
+    extensions: <ThemeExtension<dynamic>>[
+      pageColors,
+      isDark ? AppStatusColors.dark : AppStatusColors.light,
+    ],
   );
 }

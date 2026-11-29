@@ -11,13 +11,17 @@ import 'package:provider/provider.dart';
 import '../../core/theme.dart';
 import '../../services/dashboard_data_limit_calculator.dart';
 import '../../shared/widgets/datawise_header.dart';
+import '../../shared/widgets/status_badge.dart';
 
 import '../../core/constants.dart';
 import '../../core/routes.dart';
 import '../../models/models.dart';
 import '../alerts/alert_history_page.dart';
 import '../alerts/alert_provider.dart';
+import '../analytics/usage_analytics_page.dart';
 import '../auth/auth_provider.dart';
+import '../prediction/usage_prediction.dart';
+import '../prediction/usage_prediction_page.dart';
 import '../usage_breakdown/usage_breakdown_sheet.dart';
 import 'dashboard_provider.dart';
 
@@ -539,7 +543,17 @@ class _DashboardPageState extends State<DashboardPage>
           SizedBox(height: _u(9)),
           _DailyWeekly(v: v),
           SizedBox(height: _u(9)),
-          _WeeklyChart(v: v),
+          _WeeklyChart(v: v, onAnalytics: () => _openAnalytics(context, v)),
+          SizedBox(height: _u(9)),
+          _PredictionCard(
+            prediction: UsagePrediction.compute(
+              storedDailyUsage: d.storedDailyUsage,
+              remainingBytes: d.remainingBytes,
+              today: DateTime.now(),
+              packageEndDate: v.packageForNav.endDate,
+            ),
+            onTap: () => _openPrediction(context, v),
+          ),
           if (v.categories.isNotEmpty) ...[
             SizedBox(height: _u(9)),
             _CategoryCard(v: v),
@@ -659,6 +673,28 @@ class _DashboardPageState extends State<DashboardPage>
         ],
       ),
     );
+  }
+
+  /// Pekan 3 (PRD 12.3): grafik tren Usage Analytics.
+  Future<void> _openAnalytics(BuildContext context, _DashView v) async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) => UsageAnalyticsPage(userId: v.packageForNav.userId),
+      ),
+    );
+    if (mounted) await _load();
+  }
+
+  /// Pekan 4 (PRD 12.4): Usage Prediction dari histori pemakaian tersimpan.
+  Future<void> _openPrediction(BuildContext context, _DashView v) async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) => UsagePredictionPage(userId: v.packageForNav.userId),
+      ),
+    );
+    if (mounted) await _load();
   }
 
   // ------------------------------------------------------------ dialog
@@ -1115,10 +1151,11 @@ class _DailyWeekly extends StatelessWidget {
           Expanded(
             child: _MetricCard(
               title: 'Hari Ini',
-              trailing: _Badge(
+              trailing: StatusBadge(
                 label: v.todayBadge,
                 dot: true,
                 tone: v.todayTone,
+                scale: _k,
               ),
               value: v.todayValue,
               subtitle: Text.rich(
@@ -1183,58 +1220,6 @@ class _DailyWeekly extends StatelessWidget {
               ),
               progress: v.weekProgress,
               progressLabel: v.weekPercentLabel,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _Badge extends StatelessWidget {
-  const _Badge({
-    required this.label,
-    this.dot = false,
-    this.tone = DataLimitTone.unknown,
-  });
-
-  final String label;
-  final bool dot;
-
-  /// Warna mengikuti status batas harian: aman (teal), hampir mencapai
-  /// (kuning), mencapai/melebihi batas (merah).
-  final DataLimitTone tone;
-
-  @override
-  Widget build(BuildContext context) {
-    final pal = AppPageColors.of(context);
-
-    final (Color background, Color foreground) = switch (tone) {
-      DataLimitTone.safe => (pal.mint, pal.primary),
-      DataLimitTone.warning => (pal.noticeBg, pal.warningInk),
-      DataLimitTone.danger => (pal.dangerBg, pal.danger),
-      DataLimitTone.unknown => (pal.surfaceAlt, pal.muted),
-    };
-
-    return Container(
-      padding: EdgeInsets.symmetric(horizontal: _u(7), vertical: _u(3)),
-      decoration: BoxDecoration(
-        color: background,
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (dot) ...[
-            Icon(Icons.circle, size: _u(5), color: foreground),
-            SizedBox(width: _u(3)),
-          ],
-          Text(
-            label,
-            style: TextStyle(
-              color: foreground,
-              fontSize: _u(7.5),
-              fontWeight: FontWeight.w700,
             ),
           ),
         ],
@@ -1331,9 +1316,10 @@ class _MetricCard extends StatelessWidget {
 }
 
 class _WeeklyChart extends StatelessWidget {
-  const _WeeklyChart({required this.v});
+  const _WeeklyChart({required this.v, required this.onAnalytics});
 
   final _DashView v;
+  final VoidCallback onAnalytics;
 
   @override
   Widget build(BuildContext context) {
@@ -1365,18 +1351,56 @@ class _WeeklyChart extends StatelessWidget {
                   ),
                 ),
               ),
+              GestureDetector(
+                onTap: onAnalytics,
+                child: Container(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: _u(7),
+                    vertical: _u(3),
+                  ),
+                  decoration: BoxDecoration(
+                    color: pal.mint,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        'Analitik',
+                        style: TextStyle(
+                          color: pal.primary,
+                          fontSize: _u(7.5),
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      Icon(
+                        Icons.chevron_right_rounded,
+                        size: _u(10),
+                        color: pal.primary,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+          SizedBox(height: _u(1)),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Rerata ${v.averageText} / hari',
+                  style: TextStyle(color: pal.muted, fontSize: _u(7.5)),
+                ),
+              ),
               Text(
                 '- - -  Target (${v.targetText})',
                 style: TextStyle(color: pal.muted, fontSize: _u(7)),
               ),
             ],
           ),
-          SizedBox(height: _u(1)),
-          Text(
-            'Rerata ${v.averageText} / hari',
-            style: TextStyle(color: pal.muted, fontSize: _u(7.5)),
-          ),
-          SizedBox(height: _u(14)),
+          // Ruang di atas batang untuk tooltip hari ini agar tidak terpotong.
+          SizedBox(height: _u(16)),
           SizedBox(
             height: plotH,
             child: BarChart(
@@ -1490,6 +1514,148 @@ class _WeeklyChart extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _PredictionCard extends StatelessWidget {
+  const _PredictionCard({required this.prediction, required this.onTap});
+
+  final UsagePrediction prediction;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = AppPageColors.of(context);
+    final status = AppStatusColors.of(context);
+    final p = prediction;
+    final ready = p.isActive;
+
+    final String badge;
+    final Color badgeBg;
+    final Color badgeFg;
+    final String value;
+    final String subtitle;
+
+    if (ready) {
+      badge = p.isTight ? 'Berisiko' : 'Aman';
+      badgeBg = p.isTight ? status.warningBackground : status.safeBackground;
+      badgeFg = p.isTight ? status.warning : status.safe;
+      value = p.isTight
+          ? '± ${p.daysUntilEmpty} hari lagi'
+          : 'Aman sampai masa aktif';
+      subtitle = p.isTight
+          ? 'Perkiraan habis ${_longDate(p.emptyDate!)} · sisa '
+                '${_gb(p.remainingBytes)}'
+          : 'Perkiraan habis ${_longDate(p.emptyDate!)} · paket berakhir '
+                '${_longDate(p.packageEndDate)}';
+    } else if (p.status == PredictionStatus.quotaEmpty) {
+      badge = 'Kuota habis';
+      badgeBg = status.dangerBackground;
+      badgeFg = status.danger;
+      value = 'Sisa kuota 0 GB';
+      subtitle = 'Perbarui paket agar prediksi dapat dihitung kembali.';
+    } else if (p.status == PredictionStatus.packageExpired) {
+      badge = 'Berakhir';
+      badgeBg = status.dangerBackground;
+      badgeFg = status.danger;
+      value = 'Masa aktif berakhir';
+      subtitle = 'Perbarui paket untuk melihat prediksi baru.';
+    } else {
+      badge = 'Belum aktif';
+      badgeBg = status.neutralBackground;
+      badgeFg = status.neutral;
+      value = 'Histori belum cukup';
+      subtitle =
+          'Butuh minimal ${p.minRecordedDays} hari catatan '
+          '(baru ${p.recordedDays} hari).';
+    }
+
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        width: double.infinity,
+        padding: EdgeInsets.all(_u(11)),
+        decoration: _cardDecoration(pal, radius: 13),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  padding: EdgeInsets.all(_u(5)),
+                  decoration: BoxDecoration(
+                    color: pal.mint,
+                    borderRadius: BorderRadius.circular(_u(7)),
+                  ),
+                  child: Icon(
+                    Icons.online_prediction_rounded,
+                    size: _u(12),
+                    color: pal.primary,
+                  ),
+                ),
+                SizedBox(width: _u(7)),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Prediksi Kuota',
+                        style: TextStyle(
+                          color: pal.ink,
+                          fontSize: _u(10),
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      Text(
+                        'Rata-rata pemakaian tersimpan',
+                        style: TextStyle(color: pal.muted, fontSize: _u(7.5)),
+                      ),
+                    ],
+                  ),
+                ),
+                Container(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: _u(7),
+                    vertical: _u(3),
+                  ),
+                  decoration: BoxDecoration(
+                    color: badgeBg,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    badge,
+                    style: TextStyle(
+                      color: badgeFg,
+                      fontSize: _u(7.5),
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                Icon(
+                  Icons.chevron_right_rounded,
+                  size: _u(13),
+                  color: pal.muted,
+                ),
+              ],
+            ),
+            SizedBox(height: _u(8)),
+            Text(
+              value,
+              style: TextStyle(
+                color: pal.ink,
+                fontSize: _u(13),
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            SizedBox(height: _u(2)),
+            Text(
+              subtitle,
+              style: TextStyle(color: pal.muted, fontSize: _u(8), height: 1.3),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -1647,17 +1813,18 @@ class _PermissionNotice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final pal = AppPageColors.of(context);
+    final status = AppStatusColors.of(context);
 
     return Container(
       padding: EdgeInsets.all(_u(10)),
       decoration: BoxDecoration(
-        color: pal.noticeBg,
+        color: status.warningBackground,
         borderRadius: BorderRadius.circular(_u(10)),
-        border: Border.all(color: pal.noticeBorder),
+        border: Border.all(color: status.warning.withValues(alpha: 0.45)),
       ),
       child: Row(
         children: [
-          Icon(Icons.lock_outline, color: pal.warning, size: _u(16)),
+          Icon(Icons.lock_outline, color: status.warning, size: _u(16)),
           SizedBox(width: _u(7)),
           Expanded(
             child: Text(

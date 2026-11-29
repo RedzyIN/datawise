@@ -6,6 +6,7 @@ import '../package_repository.dart';
 import '../quota_category_repository.dart';
 import '../settings_repository.dart';
 import '../usage_repository.dart';
+import '../usage_schedule_repository.dart';
 import '../user_repository.dart';
 
 String _memoryId(String prefix, int number) => '${prefix}_$number';
@@ -1366,6 +1367,47 @@ class InMemorySettingsRepository implements SettingsRepository {
   @override
   Future<void> delete(String userId) async {
     items.remove(userId);
+  }
+}
+
+class InMemoryUsageScheduleRepository implements UsageScheduleRepository {
+  final Map<String, UsageSchedule> items = {};
+
+  @override
+  Future<List<UsageSchedule>> getByUser(String userId) async {
+    final schedules = items.values
+        .where((schedule) => schedule.userId == userId)
+        .toList();
+
+    schedules.sort((a, b) {
+      final byHour = a.hour.compareTo(b.hour);
+      return byHour != 0 ? byHour : a.minute.compareTo(b.minute);
+    });
+
+    return schedules;
+  }
+
+  @override
+  Future<void> upsert(UsageSchedule schedule) async {
+    final id = schedule.id?.trim() ?? '';
+
+    if (id.isEmpty || schedule.userId.trim().isEmpty) {
+      throw const AppException(
+        AppException.validation,
+        'Jadwal pengingat tidak valid.',
+      );
+    }
+
+    items[id] = schedule;
+  }
+
+  @override
+  Future<void> delete(String id, String userId) async {
+    final existing = items[id];
+
+    if (existing != null && existing.userId == userId) {
+      items.remove(id);
+    }
   }
 }
 

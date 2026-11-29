@@ -13,11 +13,20 @@
 // sehingga kegagalan sesaat tidak boleh memunculkan notifikasi berulang.
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:timezone/data/latest.dart' as tzdata;
+import 'package:timezone/timezone.dart' as tz;
+
+import 'schedule_timezone.dart';
 
 abstract class LocalNotificationService {
   Future<bool> init();
 
   Future<bool> requestPermission();
+
+  /// Status izin POST_NOTIFICATIONS Android (Android 13+) tanpa memunculkan
+  /// dialog. `true` juga berarti notifikasi aplikasi tidak dimatikan pengguna
+  /// di pengaturan sistem.
+  Future<bool> notificationsAllowed();
 
   Future<bool> showWarning({
     required int id,
@@ -32,6 +41,34 @@ abstract class LocalNotificationService {
     required String body,
     String? payload,
   });
+
+  /// Mendaftarkan pengingat berulang pada jam dinding [timezoneId].
+  ///
+  /// [repeatWeekly] `true` mengulang setiap minggu pada hari yang sama;
+  /// `false` mengulang setiap hari. Mengembalikan `true` bila jadwal diterima
+  /// plugin notifikasi.
+  Future<bool> scheduleReminder({
+    required int id,
+    required String title,
+    required String body,
+    required DateTime scheduledAt,
+    required String timezoneId,
+    required bool repeatWeekly,
+  });
+
+  /// Mendaftarkan satu pengingat yang hanya muncul sekali pada [scheduledAt]
+  /// (jam dinding [timezoneId]). Dipakai pengingat masa aktif paket.
+  Future<bool> scheduleOnce({
+    required int id,
+    required String title,
+    required String body,
+    required DateTime scheduledAt,
+    required String timezoneId,
+    String? payload,
+  });
+
+  /// Membatalkan pengingat dengan [id].
+  Future<void> cancelReminder(int id);
 }
 
 class FlutterLocalNotificationService implements LocalNotificationService {
@@ -47,6 +84,11 @@ class FlutterLocalNotificationService implements LocalNotificationService {
   static const String alertChannelName = 'Peringatan kuota';
   static const String alertChannelDescription =
       'Peringatan target, sisa kuota, dan masa aktif paket.';
+
+  static const String reminderChannelId = 'usage_schedule';
+  static const String reminderChannelName = 'Jadwal Penggunaan';
+  static const String reminderChannelDescription =
+      'Pengingat memeriksa pemakaian kuota sesuai jadwal pengguna.';
 
   final FlutterLocalNotificationsPlugin _plugin;
   Future<bool>? _initialization;
@@ -69,6 +111,8 @@ class FlutterLocalNotificationService implements LocalNotificationService {
     if (kIsWeb) return false;
 
     try {
+      tzdata.initializeTimeZones();
+
       await _plugin.initialize(
         settings: const InitializationSettings(
           android: AndroidInitializationSettings('@mipmap/ic_launcher'),
@@ -94,6 +138,15 @@ class FlutterLocalNotificationService implements LocalNotificationService {
           alertChannelId,
           alertChannelName,
           description: alertChannelDescription,
+          importance: Importance.high,
+        ),
+      );
+
+      await android?.createNotificationChannel(
+        const AndroidNotificationChannel(
+          reminderChannelId,
+          reminderChannelName,
+          description: reminderChannelDescription,
           importance: Importance.high,
         ),
       );
@@ -125,6 +178,24 @@ class FlutterLocalNotificationService implements LocalNotificationService {
 
     try {
       return await android.requestNotificationsPermission() ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  @override
+  Future<bool> notificationsAllowed() async {
+    if (kIsWeb) return false;
+
+    final android = _plugin
+        .resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin
+        >();
+
+    if (android == null) return false;
+
+    try {
+      return await android.areNotificationsEnabled() ?? false;
     } catch (_) {
       return false;
     }
@@ -164,6 +235,120 @@ class FlutterLocalNotificationService implements LocalNotificationService {
       body: body,
       payload: payload,
     );
+  }
+
+  @override
+  Future<bool> scheduleReminder({
+    required int id,
+    required String title,
+    required String body,
+    required DateTime scheduledAt,
+    required String timezoneId,
+    required bool repeatWeekly,
+  }) async {
+    if (kIsWeb) return false;
+
+    if (!await init()) return false;
+
+    try {
+      final location = resolveScheduleLocation(timezoneId);
+
+      // Komponen tanggal/jam diperlakukan sebagai jam dinding pada zona
+      // pengguna, bukan sebagai instant pada zona perangkat.
+      final when = tz.TZDateTime(
+        location,
+        scheduledAt.year,
+        scheduledAt.month,
+        scheduledAt.day,
+        scheduledAt.hour,
+        scheduledAt.minute,
+      );
+
+      await _plugin.zonedSchedule(
+        id: id,
+        title: title,
+        body: body,
+        scheduledDate: when,
+        notificationDetails: const NotificationDetails(
+          android: AndroidNotificationDetails(
+            reminderChannelId,
+            reminderChannelName,
+            channelDescription: reminderChannelDescription,
+            importance: Importance.high,
+            priority: Priority.high,
+          ),
+        ),
+        // Inexact dipakai agar tidak memerlukan izin SCHEDULE_EXACT_ALARM.
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        matchDateTimeComponents: repeatWeekly
+            ? DateTimeComponents.dayOfWeekAndTime
+            : DateTimeComponents.time,
+      );
+
+      return true;
+    } catch (error) {
+      debugPrint('Pengingat jadwal gagal didaftarkan: $error');
+      return false;
+    }
+  }
+
+  @override
+  Future<bool> scheduleOnce({
+    required int id,
+    required String title,
+    required String body,
+    required DateTime scheduledAt,
+    required String timezoneId,
+    String? payload,
+  }) async {
+    if (kIsWeb) return false;
+
+    if (!await init()) return false;
+
+    try {
+      final location = resolveScheduleLocation(timezoneId);
+
+      final when = tz.TZDateTime(
+        location,
+        scheduledAt.year,
+        scheduledAt.month,
+        scheduledAt.day,
+        scheduledAt.hour,
+        scheduledAt.minute,
+      );
+
+      await _plugin.zonedSchedule(
+        id: id,
+        title: title,
+        body: body,
+        payload: payload,
+        scheduledDate: when,
+        notificationDetails: const NotificationDetails(
+          android: AndroidNotificationDetails(
+            reminderChannelId,
+            reminderChannelName,
+            channelDescription: reminderChannelDescription,
+            importance: Importance.high,
+            priority: Priority.high,
+          ),
+        ),
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+      );
+
+      return true;
+    } catch (error) {
+      debugPrint('Pengingat sekali jalan gagal didaftarkan: $error');
+      return false;
+    }
+  }
+
+  @override
+  Future<void> cancelReminder(int id) async {
+    try {
+      await _plugin.cancel(id: id);
+    } catch (error) {
+      debugPrint('Pengingat jadwal gagal dibatalkan: $error');
+    }
   }
 
   Future<bool> _show({

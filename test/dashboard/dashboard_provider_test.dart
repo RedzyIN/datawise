@@ -20,7 +20,7 @@ class _FakeUsageService implements UsageService {
   Future<void> openUsageAccessSettings() async {}
 
   @override
-  Future<void> openInternetSettings() async {}
+  Future<bool> openInternetSettings() async => true;
 
   @override
   Future<UsageReading> readMobileUsage(DateTime start, DateTime end) async {
@@ -377,6 +377,29 @@ void main() {
       dashboard.dispose();
     },
   );
+
+  test('storedDailyUsage tidak memuat statistik sesi hari ini', () async {
+    final id = await packages.add(pkg('uid_1'));
+    final today = dateOnly(DateTime.now());
+
+    await addDeviceRecord(
+      id,
+      today.subtract(const Duration(days: 1)),
+      200000000,
+    );
+
+    final dashboard = build(granted: true, totalBytes: 700000000);
+
+    await dashboard.refresh('uid_1');
+
+    expect(dashboard.dailyUsage[today], 700000000);
+    expect(dashboard.storedDailyUsage.containsKey(today), isFalse);
+    expect(dashboard.storedDailyUsage.length, 1);
+    expect(
+      dashboard.storedDailyUsage[today.subtract(const Duration(days: 1))],
+      200000000,
+    );
+  });
 
   test('catatan manual hari ini menang atas statistik perangkat', () async {
     final id = await packages.add(pkg('uid_1'));

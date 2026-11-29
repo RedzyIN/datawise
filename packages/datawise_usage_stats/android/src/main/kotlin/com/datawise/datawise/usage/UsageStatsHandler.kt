@@ -1,4 +1,4 @@
-package com.datawise.datawise
+package com.datawise.datawise.usage
 
 import android.app.AppOpsManager
 import android.app.usage.NetworkStats
@@ -15,35 +15,32 @@ import android.os.Looper
 import android.os.Process
 import android.provider.Settings
 import android.util.Base64
-import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.Executors
 
 // PEMILIK: Anggota C. KONTRAK BEKU #5 - channel 'datawise/usage'.
-class UsageChannel(private val context: Context) : MethodChannel.MethodCallHandler {
+//
+// Sebelumnya handler ini didaftarkan manual dari MainActivity sehingga hanya
+// ada pada engine UI. Sekarang ia bagian dari plugin
+// `datawise_usage_stats`, jadi isolate background WorkManager dapat membaca
+// NetworkStats untuk evaluasi alert saat aplikasi ditutup.
+class UsageStatsHandler(private val context: Context) :
+    MethodChannel.MethodCallHandler {
+
     private val executor = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
-
-    fun register(messenger: BinaryMessenger) {
-        MethodChannel(messenger, "datawise/usage").setMethodCallHandler(this)
-    }
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
             "hasUsagePermission" -> result.success(hasPermission())
             "openUsageAccessSettings" -> {
-                openSettings(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS), null)
-                result.success(null)
-            }
-            "openInternetSettings" -> {
-                openSettings(
-                    Intent(Settings.Panel.ACTION_INTERNET_CONNECTIVITY),
-                    Intent(Settings.ACTION_WIRELESS_SETTINGS)
+                result.success(
+                    openSettings(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS), null)
                 )
-                result.success(null)
             }
+            "openInternetSettings" -> result.success(openInternetSettings())
             "getMobileUsage" -> {
                 val start = call.argument<Number>("startMillis")?.toLong() ?: 0L
                 val end = call.argument<Number>("endMillis")?.toLong() ?: 0L
@@ -70,6 +67,11 @@ class UsageChannel(private val context: Context) : MethodChannel.MethodCallHandl
             }
             else -> result.notImplemented()
         }
+    }
+
+    /** Menghentikan thread pembaca saat plugin dilepas dari engine. */
+    fun shutdown() {
+        executor.shutdownNow()
     }
 
     // Perpanjangan ujung query agar bucket berjalan (belum utuh) ikut terbaca.
@@ -293,16 +295,37 @@ class UsageChannel(private val context: Context) : MethodChannel.MethodCallHandl
         }
     }
 
-    private fun openSettings(primary: Intent, fallback: Intent?) {
+    // Membuka halaman pengaturan tanpa mengubah jaringan apa pun. Hasil Boolean
+    // dikirim ke Flutter supaya UI bisa menampilkan pesan gagal, bukan diam-diam.
+    // minSdk 29 sehingga panel internet selalu tersedia, fallback tetap dipakai
+    // untuk perangkat/OEM yang menonaktifkan panel tersebut.
+    private fun openInternetSettings(): Boolean {
+        if (
+            openSettings(
+                Intent(Settings.Panel.ACTION_INTERNET_CONNECTIVITY),
+                Intent(Settings.ACTION_WIRELESS_SETTINGS)
+            )
+        ) {
+            return true
+        }
+
+        return openSettings(Intent(Settings.ACTION_SETTINGS), null)
+    }
+
+    private fun openSettings(primary: Intent, fallback: Intent?): Boolean {
         try {
             primary.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             context.startActivity(primary)
-        } catch (e: Exception) {
-            if (fallback != null) {
-                try {
-                    fallback.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    context.startActivity(fallback)
-                } catch (_: Exception) { }
+            return true
+        } catch (_: Exception) {
+            if (fallback == null) return false
+
+            return try {
+                fallback.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(fallback)
+                true
+            } catch (_: Exception) {
+                false
             }
         }
     }

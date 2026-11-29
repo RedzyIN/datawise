@@ -96,7 +96,7 @@ void main() {
 
     test('preferensi tersimpan tanpa menimpa tema dan palet', () async {
       await repository.upsert(
-        _setting(userId: 'u1', themeMode: 'DARK', paletteKey: 'RED_ACCENT'),
+        _setting(userId: 'u1', themeMode: 'DARK', paletteKey: 'CYBER_NEON'),
       );
 
       await provider.loadForUser('u1');
@@ -106,7 +106,7 @@ void main() {
 
       expect(saved.notificationsEnabled, isFalse);
       expect(saved.themeMode, 'DARK');
-      expect(saved.paletteKey, 'RED_ACCENT');
+      expect(saved.paletteKey, 'CYBER_NEON');
       expect(saved.timezoneId, 'Asia/Jakarta');
     });
 

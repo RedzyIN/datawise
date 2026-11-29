@@ -1,0 +1,4 @@
+# Paket plugin lokal ini tidak memakai analysis_options milik aplikasi agar
+# tidak mewarisi include `flutter_lints` yang tidak menjadi dependensinya.
+linter:
+  rules:

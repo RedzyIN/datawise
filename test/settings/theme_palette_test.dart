@@ -81,20 +81,39 @@ void main() {
       expect(ThemePalette.available.first.key, 'TEAL');
     });
 
+    test('lima palet tampil berurutan dengan teal di awal', () {
+      expect(ThemePalette.available.map((p) => p.key).toList(), [
+        'TEAL',
+        'CYBER_NEON',
+        'BIO_GLOW',
+        'SYNTHWAVE',
+        'RETRO_AMBER',
+      ]);
+    });
+
     test('key lama dipetakan ke palet yang tersedia', () {
       expect(ThemePalette.fromKey('BLUE').key, 'TEAL');
       expect(ThemePalette.fromKey('OCEAN').key, 'TEAL');
       expect(ThemePalette.fromKey('PURPLE').key, 'TEAL');
-      expect(ThemePalette.fromKey('ORANGE').key, 'YELLOW_GLOW');
-      expect(ThemePalette.fromKey('RED').key, 'RED_ACCENT');
-      expect(ThemePalette.fromKey('grey').key, 'NEUTRAL');
+      expect(ThemePalette.fromKey('ORANGE').key, 'TEAL');
+      expect(ThemePalette.fromKey('AMBER').key, 'TEAL');
+      expect(ThemePalette.fromKey('YELLOW').key, 'TEAL');
+      expect(ThemePalette.fromKey('RED').key, 'TEAL');
+      expect(ThemePalette.fromKey('grey').key, 'TEAL');
+      expect(ThemePalette.fromKey('gray').key, 'TEAL');
+    });
+
+    test('palet yang dihapus tampil sebagai teal', () {
+      expect(ThemePalette.fromKey('RED_ACCENT').key, 'TEAL');
+      expect(ThemePalette.fromKey('YELLOW_GLOW').key, 'TEAL');
+      expect(ThemePalette.fromKey('NEUTRAL').key, 'TEAL');
     });
 
     test('key kosong atau tidak dikenal memakai palet bawaan', () {
       expect(ThemePalette.fromKey(null).key, 'TEAL');
       expect(ThemePalette.fromKey('').key, 'TEAL');
       expect(ThemePalette.fromKey('TIDAK_ADA').key, 'TEAL');
-      expect(ThemePalette.fromKey('red_accent').key, 'RED_ACCENT');
+      expect(ThemePalette.fromKey('red_accent').key, 'TEAL');
     });
   });
 }

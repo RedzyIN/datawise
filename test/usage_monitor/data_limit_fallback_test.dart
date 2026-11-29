@@ -21,6 +21,19 @@ class _FakeNotifications implements LocalNotificationService {
   Future<bool> requestPermission() async => true;
 
   @override
+  Future<bool> notificationsAllowed() async => true;
+
+  @override
+  Future<bool> scheduleOnce({
+    required int id,
+    required String title,
+    required String body,
+    required DateTime scheduledAt,
+    required String timezoneId,
+    String? payload,
+  }) async => true;
+
+  @override
   Future<bool> showAlert({
     required int id,
     required String title,
@@ -41,6 +54,19 @@ class _FakeNotifications implements LocalNotificationService {
     ids.add(id);
     return true;
   }
+
+  @override
+  Future<bool> scheduleReminder({
+    required int id,
+    required String title,
+    required String body,
+    required DateTime scheduledAt,
+    required String timezoneId,
+    required bool repeatWeekly,
+  }) async => true;
+
+  @override
+  Future<void> cancelReminder(int id) async {}
 }
 
 PlannerResult _planner({
