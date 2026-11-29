@@ -1,7 +1,6 @@
 // PEMILIK: Anggota B. KONTRAK BEKU #1 & #4.
 // Fungsi MURNI: tanpa database, tanpa jam sistem. Rumus: lihat dokumen B bagian 4
-// dan kerangka acuan di bagian 11.1.
-// TODO(B): implementasikan; 10 kasus uji di test/package/planner_service_test.dart
+// dan kerangka acuan di bagian 11.1. Kasus uji: test/package/planner_service_test.dart.
 import '../models/models.dart';
 
 class PlannerService {

@@ -23,6 +23,11 @@ abstract class LocalNotificationService {
 
   Future<bool> requestPermission();
 
+  /// Status izin POST_NOTIFICATIONS Android (Android 13+) tanpa memunculkan
+  /// dialog. `true` juga berarti notifikasi aplikasi tidak dimatikan pengguna
+  /// di pengaturan sistem.
+  Future<bool> notificationsAllowed();
+
   Future<bool> showWarning({
     required int id,
     required String title,
@@ -49,6 +54,17 @@ abstract class LocalNotificationService {
     required DateTime scheduledAt,
     required String timezoneId,
     required bool repeatWeekly,
+  });
+
+  /// Mendaftarkan satu pengingat yang hanya muncul sekali pada [scheduledAt]
+  /// (jam dinding [timezoneId]). Dipakai pengingat masa aktif paket.
+  Future<bool> scheduleOnce({
+    required int id,
+    required String title,
+    required String body,
+    required DateTime scheduledAt,
+    required String timezoneId,
+    String? payload,
   });
 
   /// Membatalkan pengingat dengan [id].
@@ -168,6 +184,24 @@ class FlutterLocalNotificationService implements LocalNotificationService {
   }
 
   @override
+  Future<bool> notificationsAllowed() async {
+    if (kIsWeb) return false;
+
+    final android = _plugin
+        .resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin
+        >();
+
+    if (android == null) return false;
+
+    try {
+      return await android.areNotificationsEnabled() ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  @override
   Future<bool> showWarning({
     required int id,
     required String title,
@@ -254,6 +288,56 @@ class FlutterLocalNotificationService implements LocalNotificationService {
       return true;
     } catch (error) {
       debugPrint('Pengingat jadwal gagal didaftarkan: $error');
+      return false;
+    }
+  }
+
+  @override
+  Future<bool> scheduleOnce({
+    required int id,
+    required String title,
+    required String body,
+    required DateTime scheduledAt,
+    required String timezoneId,
+    String? payload,
+  }) async {
+    if (kIsWeb) return false;
+
+    if (!await init()) return false;
+
+    try {
+      final location = resolveScheduleLocation(timezoneId);
+
+      final when = tz.TZDateTime(
+        location,
+        scheduledAt.year,
+        scheduledAt.month,
+        scheduledAt.day,
+        scheduledAt.hour,
+        scheduledAt.minute,
+      );
+
+      await _plugin.zonedSchedule(
+        id: id,
+        title: title,
+        body: body,
+        payload: payload,
+        scheduledDate: when,
+        notificationDetails: const NotificationDetails(
+          android: AndroidNotificationDetails(
+            reminderChannelId,
+            reminderChannelName,
+            channelDescription: reminderChannelDescription,
+            importance: Importance.high,
+            priority: Priority.high,
+          ),
+        ),
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+      );
+
+      return true;
+    } catch (error) {
+      debugPrint('Pengingat sekali jalan gagal didaftarkan: $error');
       return false;
     }
   }

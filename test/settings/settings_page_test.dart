@@ -8,6 +8,7 @@ import 'package:datawise/core/theme_provider.dart';
 import 'package:datawise/features/auth/auth_provider.dart';
 import 'package:datawise/features/settings/settings_page.dart';
 import 'package:datawise/features/settings/settings_provider.dart';
+import 'package:datawise/features/settings/widgets/usage_permission_tile.dart';
 import 'package:datawise/models/models.dart';
 import 'package:datawise/repositories/repositories.dart';
 import 'package:datawise/services/data_export_service.dart';
@@ -182,7 +183,15 @@ void main() {
   ) async {
     await pumpPage(tester);
 
-    expect(find.textContaining('Belum diizinkan'), findsOneWidget);
+    // Halaman kini juga menampilkan izin notifikasi; pencarian dibatasi ke tile
+    // izin akses penggunaan.
+    expect(
+      find.descendant(
+        of: find.byType(UsagePermissionTile),
+        matching: find.textContaining('Belum diizinkan'),
+      ),
+      findsOneWidget,
+    );
 
     await tester.tap(find.text('Berikan izin'));
     await tester.pumpAndSettle();
@@ -197,7 +206,13 @@ void main() {
     await settings.refreshUsagePermission();
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('Diizinkan.'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(UsagePermissionTile),
+        matching: find.textContaining('Diizinkan.'),
+      ),
+      findsOneWidget,
+    );
     expect(find.text('Berikan izin'), findsNothing);
   });
 

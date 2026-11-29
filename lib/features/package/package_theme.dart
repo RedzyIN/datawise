@@ -63,6 +63,9 @@ class PkgPalette {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final page = AppPageColors.of(context);
+    // Warna status memakai token semantik agar tidak ikut berubah mengikuti
+    // Custom Theme pengguna.
+    final status = AppStatusColors.of(context);
 
     return PkgPalette(
       bg: page.background,
@@ -76,12 +79,12 @@ class PkgPalette {
       muted: page.muted,
       avatar: page.avatarBg,
       onAvatar: page.isDark ? page.ink : Colors.white,
-      danger: page.danger,
-      dangerBg: page.dangerBg,
-      warning: page.warningInk,
-      warningBg: page.noticeBg,
-      expiredFg: page.danger,
-      expiredBg: page.dangerBg,
+      danger: status.danger,
+      dangerBg: status.dangerBackground,
+      warning: status.warning,
+      warningBg: status.warningBackground,
+      expiredFg: status.danger,
+      expiredBg: status.dangerBackground,
       archivedFg: page.muted,
       archivedBg: page.surfaceAlt,
     );

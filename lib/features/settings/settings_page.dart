@@ -13,6 +13,7 @@ import '../schedule/usage_schedule_page.dart';
 import 'color_palette_page.dart';
 import 'settings_provider.dart';
 import 'widgets/internet_settings_tile.dart';
+import 'widgets/notification_permission_tile.dart';
 import 'widgets/usage_permission_tile.dart';
 
 class SettingsPage extends StatefulWidget {
@@ -252,6 +253,10 @@ class _SettingsPageState extends State<SettingsPage> {
                   );
                 },
         ),
+
+        // Status izin Android yang sebenarnya (berbeda dengan preferensi
+        // aplikasi di bawah).
+        const NotificationPermissionTile(),
 
         // Preferensi notifikasi aplikasi (berbeda dengan izin Android).
         SwitchListTile(

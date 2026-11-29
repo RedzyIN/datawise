@@ -1,5 +1,13 @@
+// Halaman bukti PoC Usage Monitor.
+//
+// UI hanya berbicara dengan UsageService lewat Provider; tidak ada akses
+// MethodChannel langsung dari halaman (aturan arsitektur DATAWISE).
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
+
+import '../../core/format_utils.dart';
+import '../../models/models.dart';
+import '../../services/usage_service.dart';
 
 class UsageMonitorPocPage extends StatefulWidget {
   const UsageMonitorPocPage({super.key});
@@ -9,12 +17,12 @@ class UsageMonitorPocPage extends StatefulWidget {
 }
 
 class _UsageMonitorPocPageState extends State<UsageMonitorPocPage> {
-  static const MethodChannel channel = MethodChannel('datawise/usage');
-
   bool? hasPermission;
   bool isLoading = false;
-  Map<dynamic, dynamic>? usageResult;
+  UsageReading? usageResult;
   String message = 'Belum ada pengujian';
+
+  UsageService get _usage => context.read<UsageService>();
 
   Future<void> checkPermission() async {
     setState(() {
@@ -22,42 +30,27 @@ class _UsageMonitorPocPageState extends State<UsageMonitorPocPage> {
       message = 'Memeriksa izin...';
     });
 
-    try {
-      final result = await channel.invokeMethod<bool>('hasUsagePermission');
+    final granted = await _usage.hasPermission();
 
-      setState(() {
-        hasPermission = result ?? false;
-        message = hasPermission!
-            ? 'Izin Usage Access aktif'
-            : 'Izin Usage Access belum aktif';
-      });
-    } on PlatformException catch (e) {
-      setState(() {
-        message = 'Platform error: ${e.message}';
-      });
-    } on MissingPluginException {
-      setState(() {
-        message = 'MethodChannel belum terdaftar';
-      });
-    } finally {
-      setState(() {
-        isLoading = false;
-      });
-    }
+    if (!mounted) return;
+
+    setState(() {
+      hasPermission = granted;
+      isLoading = false;
+      message = granted
+          ? 'Izin Usage Access aktif'
+          : 'Izin Usage Access belum aktif';
+    });
   }
 
   Future<void> openUsageSettings() async {
-    try {
-      await channel.invokeMethod('openUsageAccessSettings');
+    await _usage.openUsageAccessSettings();
 
-      setState(() {
-        message = 'Membuka pengaturan Usage Access';
-      });
-    } catch (e) {
-      setState(() {
-        message = 'Gagal membuka pengaturan: $e';
-      });
-    }
+    if (!mounted) return;
+
+    setState(() {
+      message = 'Membuka pengaturan Usage Access';
+    });
   }
 
   Future<void> readMobileUsage() async {
@@ -70,56 +63,23 @@ class _UsageMonitorPocPageState extends State<UsageMonitorPocPage> {
       message = 'Membaca penggunaan data...';
     });
 
-    try {
-      final result = await channel.invokeMapMethod<String, dynamic>(
-        'getMobileUsage',
-        {
-          'startMillis': start.millisecondsSinceEpoch,
-          'endMillis': now.millisecondsSinceEpoch,
-        },
-      );
+    final reading = await _usage.readMobileUsage(start, now);
 
-      setState(() {
-        usageResult = result;
-        message = 'Pembacaan selesai';
-      });
-    } on PlatformException catch (e) {
-      setState(() {
-        message = 'Platform error: ${e.message}';
-      });
-    } on MissingPluginException {
-      setState(() {
-        message = 'MethodChannel belum tersedia';
-      });
-    } catch (e) {
-      setState(() {
-        message = 'Terjadi kesalahan: $e';
-      });
-    } finally {
-      setState(() {
-        isLoading = false;
-      });
-    }
-  }
+    if (!mounted) return;
 
-  String formatBytes(dynamic value) {
-    final bytes = (value as num?)?.toDouble() ?? 0;
-
-    if (bytes < 1024) {
-      return '${bytes.toStringAsFixed(0)} B';
-    }
-
-    if (bytes < 1024 * 1024) {
-      return '${(bytes / 1024).toStringAsFixed(2)} KB';
-    }
-
-    return '${(bytes / (1024 * 1024)).toStringAsFixed(2)} MB';
+    setState(() {
+      usageResult = reading;
+      isLoading = false;
+      message = reading.status == UsageReadStatus.ok
+          ? 'Pembacaan selesai'
+          : (reading.message ?? 'Pembacaan gagal');
+    });
   }
 
   @override
   Widget build(BuildContext context) {
-    final status = usageResult?['status'];
-    final totalBytes = usageResult?['totalBytes'];
+    final theme = Theme.of(context);
+    final reading = usageResult;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Usage Monitor PoC')),
@@ -128,7 +88,7 @@ class _UsageMonitorPocPageState extends State<UsageMonitorPocPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Icon(Icons.data_usage, size: 65, color: Colors.deepPurple),
+            Icon(Icons.data_usage, size: 65, color: theme.colorScheme.primary),
             const SizedBox(height: 12),
 
             const Text(
@@ -182,39 +142,40 @@ class _UsageMonitorPocPageState extends State<UsageMonitorPocPage> {
             if (hasPermission != null)
               ListTile(
                 leading: Icon(
-                  hasPermission! ? Icons.check_circle : Icons.cancel,
-                  color: hasPermission! ? Colors.green : Colors.red,
+                  hasPermission! ? Icons.check_circle : Icons.cancel_outlined,
+                  color: hasPermission!
+                      ? theme.colorScheme.primary
+                      : theme.colorScheme.error,
                 ),
                 title: const Text('Usage Access'),
                 subtitle: Text(hasPermission! ? 'Aktif' : 'Belum aktif'),
               ),
 
-            if (usageResult != null) ...[
+            if (reading != null) ...[
               const Divider(),
               const Text(
                 'Hasil Pembacaan',
                 style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
               ),
-              ListTile(title: const Text('Status'), subtitle: Text('$status')),
+              ListTile(
+                title: const Text('Status'),
+                subtitle: Text(reading.status.name),
+              ),
               ListTile(
                 title: const Text('Total Penggunaan'),
-                subtitle: Text(formatBytes(totalBytes)),
+                subtitle: Text(formatBytes(reading.totalBytes)),
               ),
               ListTile(
                 title: const Text('Total Byte'),
-                subtitle: Text('$totalBytes'),
+                subtitle: Text('${reading.totalBytes}'),
               ),
               ListTile(
-                title: const Text('Waktu Mulai'),
-                subtitle: Text('${usageResult!['startMillis']}'),
-              ),
-              ListTile(
-                title: const Text('Waktu Akhir'),
-                subtitle: Text('${usageResult!['endMillis']}'),
+                title: const Text('Rentang'),
+                subtitle: Text('${reading.start} – ${reading.end}'),
               ),
               ListTile(
                 title: const Text('Pesan'),
-                subtitle: Text('${usageResult!['message'] ?? '-'}'),
+                subtitle: Text(reading.message ?? '-'),
               ),
             ],
           ],

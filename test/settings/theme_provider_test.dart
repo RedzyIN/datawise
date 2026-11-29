@@ -52,10 +52,10 @@ void main() {
     await provider.loadForUser('u1');
     await provider.setThemeMode(ThemeMode.dark);
 
-    await provider.setPalette('RED_ACCENT');
+    await provider.setPalette('CYBER_NEON');
 
-    expect(provider.paletteKey, 'RED_ACCENT');
-    expect(repository.items['u1']?.paletteKey, 'RED_ACCENT');
+    expect(provider.paletteKey, 'CYBER_NEON');
+    expect(repository.items['u1']?.paletteKey, 'CYBER_NEON');
     expect(repository.items['u1']?.themeMode, 'DARK');
   });
 
@@ -73,7 +73,7 @@ void main() {
 
     await provider.loadForUser('u1');
     await provider.setThemeMode(ThemeMode.dark);
-    await provider.setPalette('YELLOW_GLOW');
+    await provider.setPalette('BIO_GLOW');
 
     await repository.upsert(_setting(userId: 'u2'));
 
@@ -86,7 +86,7 @@ void main() {
     await provider.loadForUser('u1');
 
     expect(provider.themeMode, ThemeMode.dark);
-    expect(provider.paletteKey, 'YELLOW_GLOW');
+    expect(provider.paletteKey, 'BIO_GLOW');
   });
 
   test(
@@ -94,7 +94,7 @@ void main() {
     () async {
       await provider.loadForUser('u1');
       await provider.setThemeMode(ThemeMode.dark);
-      await provider.setPalette('NEUTRAL');
+      await provider.setPalette('RETRO_AMBER');
 
       await provider.loadForUser(null);
 
@@ -103,7 +103,7 @@ void main() {
 
       // Preferensi akun tetap tersimpan di database.
       expect(repository.items['u1']?.themeMode, 'DARK');
-      expect(repository.items['u1']?.paletteKey, 'NEUTRAL');
+      expect(repository.items['u1']?.paletteKey, 'RETRO_AMBER');
     },
   );
 

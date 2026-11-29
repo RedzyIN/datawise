@@ -11,6 +11,7 @@ import 'package:provider/provider.dart';
 import '../../core/theme.dart';
 import '../../services/dashboard_data_limit_calculator.dart';
 import '../../shared/widgets/datawise_header.dart';
+import '../../shared/widgets/status_badge.dart';
 
 import '../../core/constants.dart';
 import '../../core/routes.dart';
@@ -1150,10 +1151,11 @@ class _DailyWeekly extends StatelessWidget {
           Expanded(
             child: _MetricCard(
               title: 'Hari Ini',
-              trailing: _Badge(
+              trailing: StatusBadge(
                 label: v.todayBadge,
                 dot: true,
                 tone: v.todayTone,
+                scale: _k,
               ),
               value: v.todayValue,
               subtitle: Text.rich(
@@ -1218,58 +1220,6 @@ class _DailyWeekly extends StatelessWidget {
               ),
               progress: v.weekProgress,
               progressLabel: v.weekPercentLabel,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _Badge extends StatelessWidget {
-  const _Badge({
-    required this.label,
-    this.dot = false,
-    this.tone = DataLimitTone.unknown,
-  });
-
-  final String label;
-  final bool dot;
-
-  /// Warna mengikuti status batas harian: aman (teal), hampir mencapai
-  /// (kuning), mencapai/melebihi batas (merah).
-  final DataLimitTone tone;
-
-  @override
-  Widget build(BuildContext context) {
-    final pal = AppPageColors.of(context);
-
-    final (Color background, Color foreground) = switch (tone) {
-      DataLimitTone.safe => (pal.mint, pal.primary),
-      DataLimitTone.warning => (pal.noticeBg, pal.warningInk),
-      DataLimitTone.danger => (pal.dangerBg, pal.danger),
-      DataLimitTone.unknown => (pal.surfaceAlt, pal.muted),
-    };
-
-    return Container(
-      padding: EdgeInsets.symmetric(horizontal: _u(7), vertical: _u(3)),
-      decoration: BoxDecoration(
-        color: background,
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (dot) ...[
-            Icon(Icons.circle, size: _u(5), color: foreground),
-            SizedBox(width: _u(3)),
-          ],
-          Text(
-            label,
-            style: TextStyle(
-              color: foreground,
-              fontSize: _u(7.5),
-              fontWeight: FontWeight.w700,
             ),
           ),
         ],
@@ -1578,6 +1528,7 @@ class _PredictionCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final pal = AppPageColors.of(context);
+    final status = AppStatusColors.of(context);
     final p = prediction;
     final ready = p.isActive;
 
@@ -1589,8 +1540,8 @@ class _PredictionCard extends StatelessWidget {
 
     if (ready) {
       badge = p.isTight ? 'Berisiko' : 'Aman';
-      badgeBg = p.isTight ? pal.noticeBg : pal.mint;
-      badgeFg = p.isTight ? pal.warning : pal.primary;
+      badgeBg = p.isTight ? status.warningBackground : status.safeBackground;
+      badgeFg = p.isTight ? status.warning : status.safe;
       value = p.isTight
           ? '± ${p.daysUntilEmpty} hari lagi'
           : 'Aman sampai masa aktif';
@@ -1601,20 +1552,20 @@ class _PredictionCard extends StatelessWidget {
                 '${_longDate(p.packageEndDate)}';
     } else if (p.status == PredictionStatus.quotaEmpty) {
       badge = 'Kuota habis';
-      badgeBg = pal.dangerBg;
-      badgeFg = pal.danger;
+      badgeBg = status.dangerBackground;
+      badgeFg = status.danger;
       value = 'Sisa kuota 0 GB';
       subtitle = 'Perbarui paket agar prediksi dapat dihitung kembali.';
     } else if (p.status == PredictionStatus.packageExpired) {
       badge = 'Berakhir';
-      badgeBg = pal.noticeBg;
-      badgeFg = pal.warning;
+      badgeBg = status.dangerBackground;
+      badgeFg = status.danger;
       value = 'Masa aktif berakhir';
       subtitle = 'Perbarui paket untuk melihat prediksi baru.';
     } else {
       badge = 'Belum aktif';
-      badgeBg = pal.noticeBg;
-      badgeFg = pal.warning;
+      badgeBg = status.neutralBackground;
+      badgeFg = status.neutral;
       value = 'Histori belum cukup';
       subtitle =
           'Butuh minimal ${p.minRecordedDays} hari catatan '
@@ -1862,17 +1813,18 @@ class _PermissionNotice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final pal = AppPageColors.of(context);
+    final status = AppStatusColors.of(context);
 
     return Container(
       padding: EdgeInsets.all(_u(10)),
       decoration: BoxDecoration(
-        color: pal.noticeBg,
+        color: status.warningBackground,
         borderRadius: BorderRadius.circular(_u(10)),
-        border: Border.all(color: pal.noticeBorder),
+        border: Border.all(color: status.warning.withValues(alpha: 0.45)),
       ),
       child: Row(
         children: [
-          Icon(Icons.lock_outline, color: pal.warning, size: _u(16)),
+          Icon(Icons.lock_outline, color: status.warning, size: _u(16)),
           SizedBox(width: _u(7)),
           Expanded(
             child: Text(

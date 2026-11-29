@@ -30,6 +30,19 @@ class _FakeLocalNotificationService implements LocalNotificationService {
   Future<bool> requestPermission() async => true;
 
   @override
+  Future<bool> notificationsAllowed() async => true;
+
+  @override
+  Future<bool> scheduleOnce({
+    required int id,
+    required String title,
+    required String body,
+    required DateTime scheduledAt,
+    required String timezoneId,
+    String? payload,
+  }) async => true;
+
+  @override
   Future<bool> showWarning({
     required int id,
     required String title,

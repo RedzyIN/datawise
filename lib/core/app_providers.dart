@@ -8,6 +8,7 @@ import 'theme_provider.dart';
 import '../features/alerts/alert_provider.dart';
 import '../features/auth/auth_provider.dart';
 import '../features/dashboard/dashboard_provider.dart';
+import '../features/history/history_detail_provider.dart';
 import '../features/data_limit/data_limit_provider.dart';
 import '../features/package/classification_rule_provider.dart';
 import '../features/package/package_provider.dart';
@@ -26,6 +27,7 @@ import '../services/auth_service.dart';
 import '../services/data_export_service.dart';
 import '../services/data_limit_service.dart';
 import '../services/local_notification_service.dart';
+import '../services/package_reminder_service.dart';
 import '../services/usage/usage_classification_service.dart';
 import '../services/usage_breakdown_service.dart';
 import '../services/usage_service.dart';
@@ -86,6 +88,14 @@ List<SingleChildWidget> buildAppProviders() {
     localNotificationService,
   );
 
+  // Pengingat masa aktif paket dijadwalkan lebih dulu ke Android
+  // (end_date - 1 hari) agar tetap berbunyi saat aplikasi ditutup.
+  final PackageReminderService packageReminderService = PackageReminderService(
+    packageRepo,
+    localNotificationService,
+    settingsRepository: settingsRepo,
+  );
+
   // Satu jalur klasifikasi untuk produksi: aturan dan kategori dibaca dari
   // repository yang sama dengan yang dipakai UI, bukan salinan lokal.
   final UsageClassificationService usageClassificationService =
@@ -143,6 +153,7 @@ List<SingleChildWidget> buildAppProviders() {
     Provider<UsageBreakdownService>.value(value: usageBreakdownService),
     Provider<DataExportService>.value(value: dataExportService),
     Provider<UsageScheduleService>.value(value: usageScheduleService),
+    Provider<PackageReminderService>.value(value: packageReminderService),
 
     // ChangeNotifier Provider
     ChangeNotifierProvider<AuthProvider>(
@@ -155,11 +166,19 @@ List<SingleChildWidget> buildAppProviders() {
       create: (_) => AlertProvider(alertRepo, packageRepo),
     ),
     ChangeNotifierProvider<SettingsProvider>(
-      create: (_) =>
-          SettingsProvider(settingsRepo, usageService, dataExportService),
+      create: (_) => SettingsProvider(
+        settingsRepo,
+        usageService,
+        dataExportService,
+        localNotificationService,
+      ),
     ),
     ChangeNotifierProvider<PackageProvider>(
-      create: (_) => PackageProvider(packageRepo, usageRepo: usageRepo),
+      create: (_) => PackageProvider(
+        packageRepo,
+        usageRepo: usageRepo,
+        reminderService: packageReminderService,
+      ),
     ),
     ChangeNotifierProvider<QuotaCategoryProvider>(
       create: (_) => QuotaCategoryProvider(categoryRepo),
@@ -201,6 +220,9 @@ List<SingleChildWidget> buildAppProviders() {
     ),
     ChangeNotifierProvider<UsageScheduleProvider>(
       create: (_) => UsageScheduleProvider(usageScheduleService, settingsRepo),
+    ),
+    ChangeNotifierProvider<HistoryDetailProvider>(
+      create: (_) => HistoryDetailProvider(usageRepo, categoryRepo),
     ),
   ];
 }

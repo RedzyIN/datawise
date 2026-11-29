@@ -21,8 +21,8 @@ class ThemePaletteColors {
 
 /// Model satu palet yang memiliki konfigurasi Light dan Dark.
 ///
-/// Identitas DATAWISE adalah teal. Palet alternatif tetap memakai teal sebagai
-/// warna identitas atau aksen, bukan menggantinya dengan biru/ungu.
+/// TEAL adalah identitas dan palet bawaan DATAWISE. Palet lain adalah pilihan
+/// kustom pengguna dan tidak menggantikan identitas tersebut.
 class ThemePalette {
   final String key;
   final String name;
@@ -62,70 +62,92 @@ class ThemePalette {
         text: Color(0xFFF2F7F6),
       ),
     ),
-    // Aksen merah: putih dengan merah (light), charcoal gelap (dark).
+    // Cyber Neon: cyan dan magenta neon di atas biru malam.
     ThemePalette(
-      key: 'RED_ACCENT',
-      name: 'Red Accent',
-      description: 'Putih dan merah dengan aksen teal',
+      key: 'CYBER_NEON',
+      name: 'Cyber Neon',
+      description: 'Cyan dan magenta neon di atas biru malam',
       light: ThemePaletteColors(
-        primary: Color(0xFFC62828),
-        secondary: Color(0xFF8E2020),
-        accent: Color(0xFF00796F),
-        background: Color(0xFFFFF7F6),
+        primary: Color(0xFF0E7490),
+        secondary: Color(0xFF155E75),
+        accent: Color(0xFFBE185D),
+        background: Color(0xFFF4F8FC),
         surface: Color(0xFFFFFFFF),
-        text: Color(0xFF3A0B0B),
+        text: Color(0xFF0B1B2B),
       ),
       dark: ThemePaletteColors(
-        primary: Color(0xFFFF8A80),
-        secondary: Color(0xFFFFB4A8),
-        accent: Color(0xFF31C9B8),
-        background: Color(0xFF14100F),
-        surface: Color(0xFF231817),
-        text: Color(0xFFF7F0EF),
+        primary: Color(0xFF22D3EE),
+        secondary: Color(0xFF67E8F9),
+        accent: Color(0xFFF472B6),
+        background: Color(0xFF070B14),
+        surface: Color(0xFF111827),
+        text: Color(0xFFE6F1FF),
       ),
     ),
-    // Aksen kuning pucat: teal dengan glow kuning (light), hitam (dark).
+    // Bio Glow: hijau neon dan limau di atas hitam kehijauan.
     ThemePalette(
-      key: 'YELLOW_GLOW',
-      name: 'Yellow Glow',
-      description: 'Teal dengan aksen kuning pucat yang menyala',
+      key: 'BIO_GLOW',
+      name: 'Bio Glow',
+      description: 'Hijau neon dan limau di atas hitam kehijauan',
       light: ThemePaletteColors(
-        primary: Color(0xFF00796F),
-        secondary: Color(0xFF00695C),
-        accent: Color(0xFFF2C94C),
-        background: Color(0xFFFFFDF5),
+        primary: Color(0xFF047857),
+        secondary: Color(0xFF065F46),
+        accent: Color(0xFFA3E635),
+        background: Color(0xFFF5FFF8),
         surface: Color(0xFFFFFFFF),
-        text: Color(0xFF073B3A),
+        text: Color(0xFF052E1C),
       ),
       dark: ThemePaletteColors(
-        primary: Color(0xFFFFE066),
-        secondary: Color(0xFFFFD54F),
-        accent: Color(0xFFF2C94C),
-        background: Color(0xFF070A09),
-        surface: Color(0xFF141B18),
-        text: Color(0xFFF7F9F6),
+        primary: Color(0xFF39FF88),
+        secondary: Color(0xFF00E5C3),
+        accent: Color(0xFFE8FF47),
+        background: Color(0xFF030806),
+        surface: Color(0xFF0C1511),
+        text: Color(0xFFE8FFF1),
       ),
     ),
-    // Netral: putih dan abu-abu (light), hitam dan abu-abu (dark).
+    // Synthwave: ungu dan magenta dengan aksen cyan.
     ThemePalette(
-      key: 'NEUTRAL',
-      name: 'Neutral',
-      description: 'Putih dan abu-abu tanpa warna aksen mencolok',
+      key: 'SYNTHWAVE',
+      name: 'Synthwave',
+      description: 'Ungu dan magenta dengan aksen cyan ala synthwave',
       light: ThemePaletteColors(
-        primary: Color(0xFF37474F),
-        secondary: Color(0xFF263238),
-        accent: Color(0xFF90A4AE),
-        background: Color(0xFFF7F8F8),
+        primary: Color(0xFFA21C74),
+        secondary: Color(0xFF6D28D9),
+        accent: Color(0xFF0891B2),
+        background: Color(0xFFFFF5FC),
         surface: Color(0xFFFFFFFF),
-        text: Color(0xFF1B2321),
+        text: Color(0xFF2E1038),
       ),
       dark: ThemePaletteColors(
-        primary: Color(0xFFB0BEC5),
-        secondary: Color(0xFFCFD8DC),
-        accent: Color(0xFF78909C),
-        background: Color(0xFF0B0C0C),
-        surface: Color(0xFF171A19),
-        text: Color(0xFFF2F5F4),
+        primary: Color(0xFFFF71CE),
+        secondary: Color(0xFFB794FF),
+        accent: Color(0xFF01CDFE),
+        background: Color(0xFF140B26),
+        surface: Color(0xFF22143D),
+        text: Color(0xFFF8EFFF),
+      ),
+    ),
+    // Retro Amber: amber hangat dan teal di atas cokelat tua.
+    ThemePalette(
+      key: 'RETRO_AMBER',
+      name: 'Retro Amber',
+      description: 'Amber hangat dan teal di atas cokelat tua',
+      light: ThemePaletteColors(
+        primary: Color(0xFF9A3412),
+        secondary: Color(0xFF7C2D12),
+        accent: Color(0xFF0F766E),
+        background: Color(0xFFFBF1DC),
+        surface: Color(0xFFFFF9EC),
+        text: Color(0xFF3B2A18),
+      ),
+      dark: ThemePaletteColors(
+        primary: Color(0xFFFFB000),
+        secondary: Color(0xFFFF8C42),
+        accent: Color(0xFF4ECDC4),
+        background: Color(0xFF1A1208),
+        surface: Color(0xFF2A1F10),
+        text: Color(0xFFFFF1D0),
       ),
     ),
   ];
@@ -135,19 +157,22 @@ class ThemePalette {
 
   /// Key lama yang pernah tersimpan di `user_settings.palette_key`.
   ///
-  /// Biru dan ungu tidak lagi menjadi identitas DATAWISE, jadi keduanya
-  /// dipetakan ke palet teal agar pengguna lama tidak melihat tema yang tidak
+  /// Semua key lama diarahkan ke palet teal (identitas DATAWISE), termasuk
+  /// palet yang sudah dihapus, agar pengguna lama tidak melihat tema yang tidak
   /// dikenal. Pemetaan hanya membaca; nilai database tidak diubah paksa.
   static const Map<String, String> _legacyKeys = {
     'BLUE': 'TEAL',
     'OCEAN': 'TEAL',
     'PURPLE': 'TEAL',
-    'ORANGE': 'YELLOW_GLOW',
-    'AMBER': 'YELLOW_GLOW',
-    'YELLOW': 'YELLOW_GLOW',
-    'RED': 'RED_ACCENT',
-    'GREY': 'NEUTRAL',
-    'GRAY': 'NEUTRAL',
+    'ORANGE': 'TEAL',
+    'AMBER': 'TEAL',
+    'YELLOW': 'TEAL',
+    'RED': 'TEAL',
+    'RED_ACCENT': 'TEAL',
+    'YELLOW_GLOW': 'TEAL',
+    'NEUTRAL': 'TEAL',
+    'GREY': 'TEAL',
+    'GRAY': 'TEAL',
   };
 
   /// Mengambil palet berdasarkan key dari database.

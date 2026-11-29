@@ -1,4 +1,4 @@
-package com.datawise.datawise
+package com.datawise.datawise.usage
 
 import android.app.AppOpsManager
 import android.app.usage.NetworkStats
@@ -15,20 +15,22 @@ import android.os.Looper
 import android.os.Process
 import android.provider.Settings
 import android.util.Base64
-import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.Executors
 
 // PEMILIK: Anggota C. KONTRAK BEKU #5 - channel 'datawise/usage'.
-class UsageChannel(private val context: Context) : MethodChannel.MethodCallHandler {
+//
+// Sebelumnya handler ini didaftarkan manual dari MainActivity sehingga hanya
+// ada pada engine UI. Sekarang ia bagian dari plugin
+// `datawise_usage_stats`, jadi isolate background WorkManager dapat membaca
+// NetworkStats untuk evaluasi alert saat aplikasi ditutup.
+class UsageStatsHandler(private val context: Context) :
+    MethodChannel.MethodCallHandler {
+
     private val executor = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
-
-    fun register(messenger: BinaryMessenger) {
-        MethodChannel(messenger, "datawise/usage").setMethodCallHandler(this)
-    }
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
@@ -65,6 +67,11 @@ class UsageChannel(private val context: Context) : MethodChannel.MethodCallHandl
             }
             else -> result.notImplemented()
         }
+    }
+
+    /** Menghentikan thread pembaca saat plugin dilepas dari engine. */
+    fun shutdown() {
+        executor.shutdownNow()
     }
 
     // Perpanjangan ujung query agar bucket berjalan (belum utuh) ikut terbaca.

@@ -1,6 +1,7 @@
 // Pengujian Package History (Kiki, pekan 5).
 import 'package:datawise/features/alerts/alert_provider.dart';
 import 'package:datawise/features/auth/auth_provider.dart';
+import 'package:datawise/features/history/history_detail_provider.dart';
 import 'package:datawise/features/history/history_page.dart';
 import 'package:datawise/features/package/package_provider.dart';
 import 'package:datawise/models/models.dart';
@@ -75,6 +76,9 @@ void main() {
         ),
         Provider<QuotaCategoryRepository>.value(value: categories),
         Provider<UsageRepository>.value(value: usage),
+        ChangeNotifierProvider<HistoryDetailProvider>(
+          create: (_) => HistoryDetailProvider(usage, categories),
+        ),
       ],
       child: const MaterialApp(home: Scaffold(body: HistoryPage())),
     );

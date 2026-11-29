@@ -3,17 +3,25 @@ import 'package:flutter/foundation.dart';
 import '../../models/models.dart';
 import '../../repositories/package_repository.dart';
 import '../../repositories/usage_repository.dart';
+import '../../services/package_reminder_service.dart';
 import '../../services/usage_totals.dart';
 import 'package_validator.dart';
 
 class PackageProvider extends ChangeNotifier {
-  PackageProvider(PackageRepository repository, {this.usageRepo})
-    : _repository = repository;
+  PackageProvider(
+    PackageRepository repository, {
+    this.usageRepo,
+    this.reminderService,
+  }) : _repository = repository;
 
   final PackageRepository _repository;
 
   /// Opsional agar daftar paket tetap dapat dipakai tanpa modul pemakaian.
   final UsageRepository? usageRepo;
+
+  /// Pengingat masa aktif (notifikasi terjadwal). Opsional agar pengujian dan
+  /// pemakaian tanpa notifikasi tetap berjalan.
+  final PackageReminderService? reminderService;
 
   List<DataPackage> _packages = [];
   final Map<String, int> _usedBytesByPackage = {};
@@ -157,6 +165,7 @@ class PackageProvider extends ChangeNotifier {
       );
 
       await _reload(package.userId);
+      await _syncReminders(package.userId);
     });
   }
 
@@ -174,6 +183,7 @@ class PackageProvider extends ChangeNotifier {
       await _repository.update(package);
 
       await _reload(package.userId);
+      await _syncReminders(package.userId);
     });
   }
 
@@ -192,6 +202,7 @@ class PackageProvider extends ChangeNotifier {
       );
 
       await _reload(userId);
+      await _syncReminders(userId);
     });
   }
 
@@ -209,8 +220,18 @@ class PackageProvider extends ChangeNotifier {
   Future<bool> deletePackage(String packageId, String userId) async {
     return _run(() async {
       await _ownedPackage(packageId, userId);
+
+      // Paket yang dihapus tidak lagi ditemukan oleh sinkronisasi, jadi
+      // pengingatnya dibatalkan lebih dulu.
+      try {
+        await reminderService?.cancelFor(packageId);
+      } catch (error) {
+        debugPrint('[DATAWISE package] gagal membatalkan pengingat: $error');
+      }
+
       await _repository.delete(packageId);
       await _reload(userId);
+      await _syncReminders(userId);
     });
   }
 
@@ -227,7 +248,21 @@ class PackageProvider extends ChangeNotifier {
       await _repository.setActive(userId, packageId);
 
       await _reload(userId);
+      await _syncReminders(userId);
     });
+  }
+
+  /// Menyelaraskan pengingat masa aktif tanpa menggagalkan operasi paket.
+  Future<void> _syncReminders(String userId) async {
+    final service = reminderService;
+    if (service == null) return;
+
+    try {
+      await service.syncForUser(userId);
+    } catch (error, stack) {
+      debugPrint('[DATAWISE package] gagal menyelaraskan pengingat: $error');
+      debugPrintStack(stackTrace: stack, label: '[DATAWISE package] reminder');
+    }
   }
 
   Future<DataPackage> _ownedPackage(String packageId, String userId) async {

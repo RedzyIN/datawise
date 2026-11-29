@@ -1,0 +1,19 @@
+name: datawise_usage_stats
+description: MethodChannel NetworkStats DATAWISE yang juga tersedia pada isolate background (WorkManager).
+version: 1.0.0
+publish_to: 'none'
+
+environment:
+  sdk: ^3.13.7
+  flutter: ">=3.3.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: com.datawise.datawise.usage
+        pluginClass: DatawiseUsageStatsPlugin
