@@ -14,6 +14,8 @@ import '../../core/routes.dart';
 import '../../models/models.dart';
 import '../analytics/usage_analytics_page.dart';
 import '../auth/auth_provider.dart';
+import '../prediction/usage_prediction.dart';
+import '../prediction/usage_prediction_page.dart';
 import 'dashboard_provider.dart';
 
 /// Frame Figma berukuran ±290 lebar; skala ini menyesuaikannya ke layar ponsel.
@@ -418,6 +420,16 @@ class _DashboardPageState extends State<DashboardPage>
           _DailyWeekly(v: v),
           SizedBox(height: _u(9)),
           _WeeklyChart(v: v, onAnalytics: () => _openAnalytics(context, v)),
+          SizedBox(height: _u(9)),
+          _PredictionCard(
+            prediction: UsagePrediction.compute(
+              storedDailyUsage: d.storedDailyUsage,
+              remainingBytes: d.remainingBytes,
+              today: DateTime.now(),
+              packageEndDate: v.packageForNav.endDate,
+            ),
+            onTap: () => _openPrediction(context, v),
+          ),
           if (v.categories.isNotEmpty) ...[
             SizedBox(height: _u(9)),
             _CategoryCard(v: v),
@@ -539,6 +551,17 @@ class _DashboardPageState extends State<DashboardPage>
       context,
       MaterialPageRoute<void>(
         builder: (_) => UsageAnalyticsPage(userId: v.packageForNav.userId),
+      ),
+    );
+    if (mounted) await _load();
+  }
+
+  /// Pekan 4 (PRD 12.4): Usage Prediction dari histori pemakaian tersimpan.
+  Future<void> _openPrediction(BuildContext context, _DashView v) async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) => UsagePredictionPage(userId: v.packageForNav.userId),
       ),
     );
     if (mounted) await _load();
@@ -1432,6 +1455,147 @@ class _WeeklyChart extends StatelessWidget {
             ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _PredictionCard extends StatelessWidget {
+  const _PredictionCard({required this.prediction, required this.onTap});
+
+  final UsagePrediction prediction;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = AppPageColors.of(context);
+    final p = prediction;
+    final ready = p.isActive;
+
+    final String badge;
+    final Color badgeBg;
+    final Color badgeFg;
+    final String value;
+    final String subtitle;
+
+    if (ready) {
+      badge = p.isTight ? 'Berisiko' : 'Aman';
+      badgeBg = p.isTight ? pal.noticeBg : pal.mint;
+      badgeFg = p.isTight ? pal.warning : pal.primary;
+      value = p.isTight
+          ? '± ${p.daysUntilEmpty} hari lagi'
+          : 'Aman sampai masa aktif';
+      subtitle = p.isTight
+          ? 'Perkiraan habis ${_longDate(p.emptyDate!)} · sisa '
+                '${_gb(p.remainingBytes)}'
+          : 'Perkiraan habis ${_longDate(p.emptyDate!)} · paket berakhir '
+                '${_longDate(p.packageEndDate)}';
+    } else if (p.status == PredictionStatus.quotaEmpty) {
+      badge = 'Kuota habis';
+      badgeBg = pal.dangerBg;
+      badgeFg = pal.danger;
+      value = 'Sisa kuota 0 GB';
+      subtitle = 'Perbarui paket agar prediksi dapat dihitung kembali.';
+    } else if (p.status == PredictionStatus.packageExpired) {
+      badge = 'Berakhir';
+      badgeBg = pal.noticeBg;
+      badgeFg = pal.warning;
+      value = 'Masa aktif berakhir';
+      subtitle = 'Perbarui paket untuk melihat prediksi baru.';
+    } else {
+      badge = 'Belum aktif';
+      badgeBg = pal.noticeBg;
+      badgeFg = pal.warning;
+      value = 'Histori belum cukup';
+      subtitle =
+          'Butuh minimal ${p.minRecordedDays} hari catatan '
+          '(baru ${p.recordedDays} hari).';
+    }
+
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        width: double.infinity,
+        padding: EdgeInsets.all(_u(11)),
+        decoration: _cardDecoration(pal, radius: 13),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  padding: EdgeInsets.all(_u(5)),
+                  decoration: BoxDecoration(
+                    color: pal.mint,
+                    borderRadius: BorderRadius.circular(_u(7)),
+                  ),
+                  child: Icon(
+                    Icons.online_prediction_rounded,
+                    size: _u(12),
+                    color: pal.primary,
+                  ),
+                ),
+                SizedBox(width: _u(7)),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Prediksi Kuota',
+                        style: TextStyle(
+                          color: pal.ink,
+                          fontSize: _u(10),
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      Text(
+                        'Rata-rata pemakaian tersimpan',
+                        style: TextStyle(color: pal.muted, fontSize: _u(7.5)),
+                      ),
+                    ],
+                  ),
+                ),
+                Container(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: _u(7),
+                    vertical: _u(3),
+                  ),
+                  decoration: BoxDecoration(
+                    color: badgeBg,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    badge,
+                    style: TextStyle(
+                      color: badgeFg,
+                      fontSize: _u(7.5),
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                Icon(
+                  Icons.chevron_right_rounded,
+                  size: _u(13),
+                  color: pal.muted,
+                ),
+              ],
+            ),
+            SizedBox(height: _u(8)),
+            Text(
+              value,
+              style: TextStyle(
+                color: pal.ink,
+                fontSize: _u(13),
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            SizedBox(height: _u(2)),
+            Text(
+              subtitle,
+              style: TextStyle(color: pal.muted, fontSize: _u(8), height: 1.3),
+            ),
+          ],
+        ),
       ),
     );
   }

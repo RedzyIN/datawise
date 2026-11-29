@@ -80,6 +80,22 @@ class DashboardProvider extends ChangeNotifier {
   /// sementara hari ini, sehingga Analitik hanya menggambar data nyata.
   Map<DateTime, int> storedDailyUsage = const {};
 
+  /// Sisa kuota paket aktif.
+  ///
+  /// Hasil Planner dipakai bila tersedia. Selama Planner belum menghasilkan
+  /// angka, sisa dihitung dari kuota paket dikurangi pemakaian efektif agar
+  /// prediksi tetap dapat memakai data nyata.
+  int get remainingBytes {
+    final p = package;
+    if (p == null) return 0;
+
+    final planned = plan;
+    if (planned != null) return planned.remainingBytes;
+
+    final remaining = p.advertisedTotalQuotaBytes - totalUsedBytes;
+    return remaining < 0 ? 0 : remaining;
+  }
+
   String? errorMessage;
 
   int totalUsedBytes = 0;
