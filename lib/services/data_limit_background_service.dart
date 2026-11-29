@@ -1,16 +1,16 @@
-// Evaluasi Data Limit Warning di luar UI (Android WorkManager).
+// Evaluasi Data Limit Warning dan Smart Alerts di luar UI (Android WorkManager).
 //
-// Alur normal tetap: UI -> Provider -> DataLimitService. Worker ini hanya
-// menjalankan jalur yang sama tanpa UI, memakai repository SQLite yang sama
-// sehingga AlertLog, deduplikasi, dan Notification Center tetap konsisten.
+// Alur normal tetap: UI -> Provider -> Service -> Repository.
+// Worker menjalankan jalur evaluasi yang sama tanpa UI, memakai repository
+// SQLite yang sama sehingga AlertLog dan deduplikasi tetap konsisten.
 //
-// Batasan Android yang perlu dipahami:
-// - WorkManager periodik memiliki interval minimum 15 menit dan dijadwalkan
-//   oleh sistem (best-effort, bukan real-time). Doze, hemat baterai, atau
-//   pembersih memori vendor dapat menunda/menghentikan tugas.
-// - Android tidak menyediakan API pemantauan pemakaian data real-time untuk
-//   aplikasi latar belakang, sehingga notifikasi hanya dapat muncul setelah
-//   worker dieksekusi, bukan tepat pada detik ambang terlampaui.
+// Batasan Android:
+// - WorkManager periodik memiliki interval minimum 15 menit.
+// - Eksekusi bersifat best-effort, bukan jaminan tepat setiap 15 menit.
+// - Worker menggunakan data penggunaan terakhir yang sudah tersimpan di SQLite.
+// - Worker tidak membaca statistik perangkat secara langsung.
+// - Tidak ada tindakan untuk memutus atau mengubah koneksi internet.
+
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -18,22 +18,21 @@ import 'package:flutter/widgets.dart';
 import 'package:workmanager/workmanager.dart';
 
 import '../models/models.dart';
-import '../repositories/package_repository.dart';
-import '../repositories/sqlite/sqlite_repositories.dart';
+import '../repositories/repositories.dart';
+import 'alert_service.dart';
 import 'data_limit_service.dart';
 import 'local_notification_service.dart';
 
-/// Nama tugas yang dikirim ke [Workmanager].
+/// Nama tugas yang dikirim ke Workmanager.
 const String dataLimitPeriodicTaskName = 'datawiseDataLimitCheck';
 
-/// Nama unik pekerjaan periodik (dipakai untuk mengganti/membatalkan).
+/// Nama unik pekerjaan periodik.
 const String dataLimitPeriodicUniqueName = 'datawise-data-limit-periodic';
 
-/// Interval minimum yang diizinkan WorkManager.
+/// Interval minimum pemeriksaan berkala.
 const Duration dataLimitCheckFrequency = Duration(minutes: 15);
 
-/// Titik masuk isolate background. Harus top-level dan ditandai
-/// `vm:entry-point` agar tidak dibuang saat kompilasi AOT.
+/// Titik masuk isolate background.
 @pragma('vm:entry-point')
 void dataLimitBackgroundDispatcher() {
   Workmanager().executeTask((taskName, inputData) async {
@@ -44,47 +43,68 @@ void dataLimitBackgroundDispatcher() {
     try {
       await DataLimitBackgroundRunner.run();
     } catch (error) {
-      debugPrint('Data limit background task gagal: $error');
+      debugPrint('Pemeriksaan alert background gagal: $error');
     }
 
-    // Selalu `true`: kegagalan sudah ditangani dengan mencoba lagi pada
-    // jadwal periodik berikutnya, bukan dengan retry-backoff WorkManager.
     return true;
   });
 }
 
-/// Menjalankan evaluasi untuk seluruh paket aktif di perangkat.
+/// Menjalankan evaluasi alert untuk seluruh paket aktif.
 class DataLimitBackgroundRunner {
   const DataLimitBackgroundRunner._();
 
-  /// Memakai repository SQLite produksi. Tidak menerima UID dari Firebase
-  /// karena isolate background tidak memiliki sesi login; pemilik paket dibaca
-  /// dari `data_packages.user_id` lewat [PackageRepository.getActivePackages].
+  /// Menggunakan repository SQLite produksi.
+  ///
+  /// Satu instance repository dan notifikasi dipakai bersama oleh
+  /// DataLimitService dan AlertService.
   static Future<void> run() async {
+    final packageRepo = SqlitePackageRepository();
+    final usageRepo = SqliteUsageRepository();
+    final alertRepo = SqliteAlertRepository();
+    final settingsRepo = SqliteSettingsRepository();
+    final categoryRepo = SqliteQuotaCategoryRepository();
+    final dataLimitRepo = SqliteDataLimitRepository();
+
+    final notificationService = FlutterLocalNotificationService();
+
     final dataLimitService = DataLimitService(
-      SqliteDataLimitRepository(),
-      SqliteUsageRepository(),
-      SqliteAlertRepository(),
-      SqliteSettingsRepository(),
-      FlutterLocalNotificationService(),
+      dataLimitRepo,
+      usageRepo,
+      alertRepo,
+      settingsRepo,
+      notificationService,
+    );
+
+    final alertService = AlertServiceImpl(
+      alertRepo,
+      settingsRepo,
+      categoryRepo: categoryRepo,
+      usageRepo: usageRepo,
+      sink: LocalNotificationSink(notificationService),
     );
 
     await evaluate(
-      packageRepo: SqlitePackageRepository(),
+      packageRepo: packageRepo,
       dataLimitService: dataLimitService,
+      alertService: alertService,
     );
   }
 
-  /// Logika murni evaluasi, dapat diuji dengan repository in-memory.
-  /// Mengembalikan jumlah paket aktif yang dievaluasi.
+  /// Evaluasi untuk setiap paket aktif.
   ///
-  /// Pemakaian yang dievaluasi adalah catatan terakhir di SQLite, bukan angka
-  /// langsung dari perangkat: channel pemakaian hanya tersedia di engine UI.
-  /// Karena itu worker dapat melewatkan ambang yang baru saja terlampaui, tetapi
-  /// tidak pernah mengarang pemakaian yang belum tercatat.
+  /// [alertService] menjalankan Smart Alerts yang sudah tersedia.
+  /// [dataLimitService] menjalankan Data Limit Warning.
+  ///
+  /// Urutan evaluasi mengikuti Dashboard: Smart Alerts lebih dahulu,
+  /// kemudian Data Limit Warning. Keduanya menggunakan dedupe key yang sama
+  /// untuk jenis alert dan tanggal yang sama.
+  ///
+  /// Mengembalikan jumlah paket aktif yang dievaluasi.
   static Future<int> evaluate({
     required PackageRepository packageRepo,
     required DataLimitService dataLimitService,
+    AlertService? alertService,
     DateTime? now,
   }) async {
     final triggeredAt = now ?? DateTime.now();
@@ -95,24 +115,42 @@ class DataLimitBackgroundRunner {
 
     for (final package in activePackages) {
       final packageId = package.id;
+
       if (packageId == null || packageId.isEmpty) continue;
 
       final usedBytes = await dataLimitService.usedBytesOn(packageId, today);
+
       final plannerResult = await dataLimitService.plannerResultFor(
         package,
         now: triggeredAt,
       );
 
-      // Peringatan yang dinonaktifkan (per paket maupun di Pengaturan) dan paket
-      // yang kedaluwarsa sudah disaring di dalam evaluateAndNotify, sehingga
-      // aturan itu hanya ditulis sekali.
-      await dataLimitService.evaluateAndNotify(
-        packageId: packageId,
-        userId: package.userId,
-        usedBytes: usedBytes,
-        plannerResult: plannerResult,
-        now: triggeredAt,
-      );
+      // Evaluasi Smart Alerts, termasuk pengingat masa aktif dan sisa
+      // kuota utama. Kegagalan jalur ini tidak menghentikan Data Limit Warning.
+      if (alertService != null) {
+        try {
+          await alertService.evaluateAndNotify(
+            package.userId,
+            package,
+            plannerResult,
+          );
+        } catch (error) {
+          debugPrint('Smart Alert background gagal: $error');
+        }
+      }
+
+      // Evaluasi Data Limit Warning menggunakan data yang sama.
+      try {
+        await dataLimitService.evaluateAndNotify(
+          packageId: packageId,
+          userId: package.userId,
+          usedBytes: usedBytes,
+          plannerResult: plannerResult,
+          now: triggeredAt,
+        );
+      } catch (error) {
+        debugPrint('Data Limit Warning background gagal: $error');
+      }
 
       evaluated++;
     }
@@ -121,8 +159,7 @@ class DataLimitBackgroundRunner {
   }
 }
 
-/// Pendaftaran pekerjaan periodik. Kegagalan pendaftaran tidak boleh
-/// menghentikan aplikasi; evaluasi di dalam aplikasi tetap berjalan.
+/// Pendaftaran pekerjaan periodik.
 class DataLimitBackgroundScheduler {
   const DataLimitBackgroundScheduler._();
 
@@ -139,8 +176,8 @@ class DataLimitBackgroundScheduler {
     }
   }
 
-  /// Mendaftarkan pemeriksaan periodik. Aman dipanggil berulang kali:
-  /// pekerjaan yang sudah ada dipertahankan (`keep`).
+  /// Mendaftarkan pemeriksaan periodik.
+  /// Pekerjaan yang sudah terdaftar tetap dipertahankan.
   static Future<void> schedule() async {
     await initialize();
 
@@ -151,7 +188,6 @@ class DataLimitBackgroundScheduler {
         dataLimitPeriodicUniqueName,
         dataLimitPeriodicTaskName,
         frequency: dataLimitCheckFrequency,
-        // Constraints bawaan: tidak memerlukan jaringan (notRequired).
         constraints: Constraints(),
         existingWorkPolicy: ExistingPeriodicWorkPolicy.keep,
       );
@@ -160,8 +196,7 @@ class DataLimitBackgroundScheduler {
     }
   }
 
-  /// Menghentikan pemeriksaan latar belakang (mis. pengguna mematikan seluruh
-  /// peringatan).
+  /// Menghentikan pemeriksaan periodik.
   static Future<void> cancel() async {
     if (kIsWeb || !Platform.isAndroid) return;
 
