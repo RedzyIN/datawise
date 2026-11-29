@@ -35,6 +35,7 @@ class DbHelper {
       },
       onCreate: (db, version) async {
         await _createV3Schema(db);
+        await _migrateV3ToV4(db);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         // Sebagian build lama sudah menulis skema v3 tanpa memperbarui
@@ -43,15 +44,22 @@ class DbHelper {
         // bisa dibuka dan semua query ikut gagal. Deteksi skema lebih dulu,
         // lalu cukup tandai versinya. sqflite menulis versi setelah callback
         // onUpgrade selesai, jadi data pengguna tidak disentuh.
-        if (await _hasV3Schema(db)) return;
+        final hasV3 = await _hasV3Schema(db);
 
-        if (oldVersion < 2) {
-          await _migrateV1ToV2(db);
+        if (!hasV3) {
+          if (oldVersion < 2) {
+            await _migrateV1ToV2(db);
+          }
+
+          if (oldVersion < 3) {
+            await _migrateV2ToV3(db);
+          }
         }
 
-        if (oldVersion < 3) {
-          await _migrateV2ToV3(db);
-        }
+        // Migrasi v4 hanya menambah tabel jadwal pengingat, sehingga aman
+        // dijalankan juga pada database v3 yang belum memperbarui
+        // PRAGMA user_version. Data v3 tidak disentuh.
+        await _migrateV3ToV4(db);
       },
     );
   }
@@ -677,6 +685,42 @@ class DbHelper {
       FROM legacy_v2_alert_logs
     ''');
   }
+
+  /// Migrasi v3 → v4: tabel jadwal pengingat pemakaian.
+  ///
+  /// Migrasi ini hanya MENAMBAH tabel baru; seluruh tabel dan baris v3 tidak
+  /// diubah. `IF NOT EXISTS` membuatnya idempoten sehingga aman dijalankan
+  /// ulang pada database yang sudah v4.
+  static Future<void> _migrateV3ToV4(DatabaseExecutor db) async {
+    for (final sql in _v4CreateStatements) {
+      await db.execute(sql);
+    }
+  }
+
+  static const List<String> _v4CreateStatements = [
+    '''
+    CREATE TABLE IF NOT EXISTS usage_schedules (
+      id TEXT PRIMARY KEY NOT NULL,
+      user_id TEXT NOT NULL,
+      label TEXT NOT NULL,
+      hour INTEGER NOT NULL CHECK (hour BETWEEN 0 AND 23),
+      minute INTEGER NOT NULL CHECK (minute BETWEEN 0 AND 59),
+      days_of_week_mask INTEGER NOT NULL DEFAULT 127
+        CHECK (days_of_week_mask BETWEEN 1 AND 127),
+      is_enabled INTEGER NOT NULL DEFAULT 1
+        CHECK (is_enabled IN (0, 1)),
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      FOREIGN KEY (user_id)
+        REFERENCES users(id) ON DELETE CASCADE
+    )
+    ''',
+
+    '''
+    CREATE INDEX IF NOT EXISTS idx_usage_schedules_user
+    ON usage_schedules(user_id, hour, minute)
+    ''',
+  ];
 
   static Future<void> _createV3Schema(DatabaseExecutor db) async {
     for (final sql in _v3CreateStatements) {

@@ -2,6 +2,8 @@ import 'package:datawise/features/dashboard/dashboard_provider.dart';
 import 'package:datawise/models/models.dart';
 import 'package:datawise/repositories/repositories.dart';
 import 'package:datawise/services/alert_service.dart';
+import 'package:datawise/services/app_usage_sync_service.dart';
+import 'package:datawise/services/usage/usage_classification_service.dart';
 import 'package:datawise/services/usage_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -18,11 +20,22 @@ class _FakeUsageService implements UsageService {
   Future<void> openUsageAccessSettings() async {}
 
   @override
-  Future<void> openInternetSettings() async {}
+  Future<bool> openInternetSettings() async => true;
 
   @override
   Future<UsageReading> readMobileUsage(DateTime start, DateTime end) async {
     return _reading();
+  }
+
+  @override
+  Future<AppUsageReading> readAppUsage(DateTime start, DateTime end) async {
+    return AppUsageReading(
+      status: UsageReadStatus.ok,
+      buckets: const [],
+      start: start,
+      end: end,
+      message: null,
+    );
   }
 
   @override
@@ -61,6 +74,7 @@ class _FakeAlertService implements AlertService {
 void main() {
   late InMemoryPackageRepository packages;
   late InMemoryQuotaCategoryRepository categories;
+  late InMemoryClassificationRuleRepository rules;
   late InMemoryUsageRepository usage;
 
   DataPackage pkg(String uid, {bool active = true}) {
@@ -79,13 +93,33 @@ void main() {
     );
   }
 
-  DashboardProvider build({required bool granted, int totalBytes = 0}) {
+  AppUsageSyncService appUsageSync(UsageService service) {
+    return AppUsageSyncService(
+      service,
+      usage,
+      UsageClassificationService(
+        ruleRepository: rules,
+        categoryRepository: categories,
+        usageRepository: usage,
+      ),
+    );
+  }
+
+  DashboardProvider build({
+    required bool granted,
+    int totalBytes = 0,
+    DashboardPlanner? planner,
+  }) {
+    final service = _FakeUsageService(granted, totalBytes: totalBytes);
+
     return DashboardProvider(
       packages,
       usage,
-      _FakeUsageService(granted, totalBytes: totalBytes),
+      service,
       _FakeAlertService(),
       categoryRepo: categories,
+      syncService: appUsageSync(service),
+      planner: planner,
     );
   }
 
@@ -112,12 +146,15 @@ void main() {
   }
 
   DashboardProvider buildWithPlanner({required bool granted}) {
+    final service = _FakeUsageService(granted);
+
     return DashboardProvider(
       packages,
       usage,
-      _FakeUsageService(granted),
+      service,
       _FakeAlertService(),
       categoryRepo: categories,
+      syncService: appUsageSync(service),
       planner:
           ({
             required DataPackage package,
@@ -145,7 +182,8 @@ void main() {
   setUp(() {
     packages = InMemoryPackageRepository();
     categories = InMemoryQuotaCategoryRepository(packages);
-    usage = InMemoryUsageRepository(packages, categories);
+    rules = InMemoryClassificationRuleRepository(packages, categories);
+    usage = InMemoryUsageRepository(packages, categories, rules);
   });
 
   test('memuat kategori paket dan sisa kategori dari repository', () async {
@@ -297,10 +335,18 @@ void main() {
     dashboard.dispose();
   });
 
-  test('PlannerService belum selesai tetapi Dashboard tetap ready', () async {
+  test('planner yang gagal membuat Dashboard tetap ready', () async {
     await packages.add(pkg('uid_1'));
 
-    final dashboard = build(granted: true);
+    final dashboard = build(
+      granted: true,
+      planner: ({
+        required DataPackage package,
+        required int totalUsedBytes,
+        required int todayUsedBytes,
+        required DateTime today,
+      }) => throw UnimplementedError('planner gagal'),
+    );
 
     await dashboard.refresh('uid_1');
 
@@ -331,6 +377,29 @@ void main() {
       dashboard.dispose();
     },
   );
+
+  test('storedDailyUsage tidak memuat statistik sesi hari ini', () async {
+    final id = await packages.add(pkg('uid_1'));
+    final today = dateOnly(DateTime.now());
+
+    await addDeviceRecord(
+      id,
+      today.subtract(const Duration(days: 1)),
+      200000000,
+    );
+
+    final dashboard = build(granted: true, totalBytes: 700000000);
+
+    await dashboard.refresh('uid_1');
+
+    expect(dashboard.dailyUsage[today], 700000000);
+    expect(dashboard.storedDailyUsage.containsKey(today), isFalse);
+    expect(dashboard.storedDailyUsage.length, 1);
+    expect(
+      dashboard.storedDailyUsage[today.subtract(const Duration(days: 1))],
+      200000000,
+    );
+  });
 
   test('catatan manual hari ini menang atas statistik perangkat', () async {
     final id = await packages.add(pkg('uid_1'));
@@ -399,6 +468,73 @@ void main() {
 
     dashboard.dispose();
   });
+
+  test(
+    'planner bawaan menghitung target dari sisa kuota dan sisa hari',
+    () async {
+      final id = await packages.add(pkg('uid_1'));
+
+      await addDeviceRecord(id, DateTime.now(), 1000000000);
+
+      final dashboard = build(granted: false);
+
+      await dashboard.refresh('uid_1');
+
+      expect(dashboard.planUnavailable, isFalse);
+      expect(dashboard.plan, isNotNull);
+      expect(dashboard.plan!.dailyTargetBytes, greaterThan(0));
+      expect(dashboard.plan!.weeklyTargetBytes, greaterThan(0));
+      expect(dashboard.plan!.todayPercentOfTarget, isNotNull);
+      expect(dashboard.plan!.usedBytes, 1000000000);
+
+      dashboard.dispose();
+    },
+  );
+
+  test(
+    'alokasi UNCLASSIFIED tidak dihitung sebagai pemakaian kategori',
+    () async {
+      final id = await packages.add(pkg('uid_1'));
+      final now = DateTime.now();
+      final start = dateOnly(now);
+
+      await usage.upsertRecordWithAllocations(
+        UsageRecord(
+          packageId: id,
+          recordScope: UsageRecordScope.appUsage,
+          appUid: 10001,
+          appPackageName: 'com.example.app',
+          appName: 'Contoh',
+          networkType: NetworkType.mobile,
+          periodStartAt: start,
+          periodEndAt: start.add(const Duration(hours: 1)),
+          rxBytes: 300000000,
+          txBytes: 0,
+          source: UsageSource.android,
+          recordedAt: now,
+        ),
+        (usageRecordId) => [
+          UsageAllocation(
+            packageId: id,
+            usageRecordId: usageRecordId,
+            allocatedBytes: 300000000,
+            allocationMethod: AllocationMethod.unclassified,
+            createdAt: now,
+          ),
+        ],
+      );
+
+      final dashboard = build(granted: false);
+
+      await dashboard.refresh('uid_1');
+
+      expect(dashboard.categoryUsage.single.usedBytes, 0);
+      expect(dashboard.unclassifiedBytes, 300000000);
+      expect(dashboard.totalUsedBytes, 300000000);
+
+      dashboard.dispose();
+    },
+  );
 }
 
 const int kBytesPerGBForTest = 1000000000;

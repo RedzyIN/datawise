@@ -7,7 +7,8 @@ class AppConstants {
   static const String appName = 'DATAWISE';
   static const String appVersion = '1.0.0';
   static const String dbName = 'datawise.db';
-  static const int dbVersion = 3;
+  // v4 = v3 + tabel `usage_schedules` (Usage Schedule).
+  static const int dbVersion = 4;
 
   // Kunci user_settings yang dibekukan
   static const String keyNotifEnabled = 'notif_enabled'; // '1' / '0'

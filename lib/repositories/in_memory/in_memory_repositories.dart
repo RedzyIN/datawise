@@ -6,6 +6,7 @@ import '../package_repository.dart';
 import '../quota_category_repository.dart';
 import '../settings_repository.dart';
 import '../usage_repository.dart';
+import '../usage_schedule_repository.dart';
 import '../user_repository.dart';
 
 String _memoryId(String prefix, int number) => '${prefix}_$number';
@@ -288,6 +289,13 @@ class InMemoryPackageRepository implements PackageRepository {
     return _items.values
         .where((p) => p.userId == userId && p.status == PackageStatus.active)
         .firstOrNull;
+  }
+
+  @override
+  Future<List<DataPackage>> getActivePackages() async {
+    return _items.values
+        .where((package) => package.status == PackageStatus.active)
+        .toList();
   }
 
   @override
@@ -1227,6 +1235,32 @@ class InMemoryAlertRepository implements AlertRepository {
   }
 
   @override
+  Future<String?> createIfAbsent(AlertLog alert) async {
+    final existing = logs.values
+        .where((item) => item.dedupeKey == alert.dedupeKey)
+        .firstOrNull;
+
+    if (existing != null) return null;
+
+    final id = alert.id ?? _memoryId('alert', _nextId++);
+
+    logs[id] = AlertLog(
+      id: id,
+      packageId: alert.packageId,
+      quotaCategoryId: alert.quotaCategoryId,
+      alertType: alert.alertType,
+      message: alert.message,
+      observedBytes: alert.observedBytes,
+      thresholdBytes: alert.thresholdBytes,
+      dedupeKey: alert.dedupeKey,
+      triggeredAt: alert.triggeredAt,
+      isRead: alert.isRead,
+    );
+
+    return id;
+  }
+
+  @override
   Future<bool> existsByDedupeKey(String dedupeKey) async {
     return logs.values.any((alert) => alert.dedupeKey == dedupeKey);
   }
@@ -1288,6 +1322,11 @@ class InMemoryAlertRepository implements AlertRepository {
       }
     }
   }
+
+  @override
+  Future<void> delete(String alertId) async {
+    logs.remove(alertId);
+  }
 }
 
 class InMemorySettingsRepository implements SettingsRepository {
@@ -1308,8 +1347,67 @@ class InMemorySettingsRepository implements SettingsRepository {
   }
 
   @override
+  Future<void> updateNotifications(
+    String userId, {
+    required bool enabled,
+    required DateTime updatedAt,
+  }) async {
+    final existing = items[userId];
+
+    items[userId] = UserSetting(
+      userId: userId,
+      themeMode: existing?.themeMode ?? 'LIGHT',
+      paletteKey: existing?.paletteKey ?? 'BLUE',
+      notificationsEnabled: enabled,
+      timezoneId: existing?.timezoneId ?? 'UTC',
+      updatedAt: updatedAt,
+    );
+  }
+
+  @override
   Future<void> delete(String userId) async {
     items.remove(userId);
+  }
+}
+
+class InMemoryUsageScheduleRepository implements UsageScheduleRepository {
+  final Map<String, UsageSchedule> items = {};
+
+  @override
+  Future<List<UsageSchedule>> getByUser(String userId) async {
+    final schedules = items.values
+        .where((schedule) => schedule.userId == userId)
+        .toList();
+
+    schedules.sort((a, b) {
+      final byHour = a.hour.compareTo(b.hour);
+      return byHour != 0 ? byHour : a.minute.compareTo(b.minute);
+    });
+
+    return schedules;
+  }
+
+  @override
+  Future<void> upsert(UsageSchedule schedule) async {
+    final id = schedule.id?.trim() ?? '';
+
+    if (id.isEmpty || schedule.userId.trim().isEmpty) {
+      throw const AppException(
+        AppException.validation,
+        'Jadwal pengingat tidak valid.',
+      );
+    }
+
+    items[id] = schedule;
+  }
+
+  @override
+  Future<void> delete(String id, String userId) async {
+    final existing = items[id];
+
+    if (existing != null && existing.userId == userId) {
+      items.remove(id);
+    }
   }
 }
 

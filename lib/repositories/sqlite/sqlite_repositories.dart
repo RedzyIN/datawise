@@ -9,6 +9,7 @@ import '../package_repository.dart';
 import '../quota_category_repository.dart';
 import '../settings_repository.dart';
 import '../usage_repository.dart';
+import '../usage_schedule_repository.dart';
 import '../user_repository.dart';
 
 import 'dart:math';
@@ -541,6 +542,18 @@ class SqlitePackageRepository implements PackageRepository {
     );
 
     return rows.isEmpty ? null : DataPackage.fromMap(rows.first);
+  }
+
+  @override
+  Future<List<DataPackage>> getActivePackages() async {
+    final rows = await (await h.database).query(
+      'data_packages',
+      where: 'status = ?',
+      whereArgs: ['ACTIVE'],
+      orderBy: 'updated_at DESC, id DESC',
+    );
+
+    return rows.map(DataPackage.fromMap).toList();
   }
 
   @override
@@ -1508,6 +1521,30 @@ class SqliteAlertRepository implements AlertRepository {
   }
 
   @override
+  Future<String?> createIfAbsent(AlertLog alert) async {
+    if (alert.packageId.trim().isEmpty ||
+        alert.alertType.trim().isEmpty ||
+        alert.message.trim().isEmpty ||
+        alert.dedupeKey.trim().isEmpty) {
+      throw const AppException(
+        AppException.validation,
+        'Data notifikasi tidak valid.',
+      );
+    }
+
+    final id = alert.id ?? _newSqlId('alert');
+
+    // UNIQUE(dedupe_key) menjadi penjaga terakhir: dua evaluasi yang berjalan
+    // hampir bersamaan tidak dapat menyimpan alert yang sama dua kali.
+    final rowId = await (await h.database).insert('alert_logs', {
+      ...alert.toMap(),
+      'id': id,
+    }, conflictAlgorithm: ConflictAlgorithm.ignore);
+
+    return rowId == 0 ? null : id;
+  }
+
+  @override
   Future<bool> existsByDedupeKey(String dedupeKey) async {
     final rows = await (await h.database).query(
       'alert_logs',
@@ -1558,6 +1595,15 @@ class SqliteAlertRepository implements AlertRepository {
       whereArgs: [packageId],
     );
   }
+
+  @override
+  Future<void> delete(String alertId) async {
+    await (await h.database).delete(
+      'alert_logs',
+      where: 'id = ?',
+      whereArgs: [alertId],
+    );
+  }
 }
 
 class SqliteSettingsRepository implements SettingsRepository {
@@ -1597,11 +1643,90 @@ class SqliteSettingsRepository implements SettingsRepository {
   }
 
   @override
+  Future<void> updateNotifications(
+    String userId, {
+    required bool enabled,
+    required DateTime updatedAt,
+  }) async {
+    final database = await h.database;
+
+    final updated = await database.update(
+      'user_settings',
+      {
+        'notifications_enabled': enabled ? 1 : 0,
+        'updated_at': timeToIso(updatedAt),
+      },
+      where: 'user_id = ?',
+      whereArgs: [userId],
+    );
+
+    // Pengguna yang belum pernah menyimpan pengaturan mendapat baris bawaan.
+    if (updated > 0) return;
+
+    await database.insert('user_settings', {
+      'user_id': userId,
+      'theme_mode': 'LIGHT',
+      'palette_key': 'TEAL',
+      'notifications_enabled': enabled ? 1 : 0,
+      'timezone_id': 'UTC',
+      'updated_at': timeToIso(updatedAt),
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  @override
   Future<void> delete(String userId) async {
     await (await h.database).delete(
       'user_settings',
       where: 'user_id = ?',
       whereArgs: [userId],
+    );
+  }
+}
+
+class SqliteUsageScheduleRepository implements UsageScheduleRepository {
+  SqliteUsageScheduleRepository([DbHelper? helper])
+    : h = helper ?? DbHelper.instance;
+
+  final DbHelper h;
+
+  @override
+  Future<List<UsageSchedule>> getByUser(String userId) async {
+    if (userId.trim().isEmpty) return const [];
+
+    final rows = await (await h.database).query(
+      'usage_schedules',
+      where: 'user_id = ?',
+      whereArgs: [userId],
+      orderBy: 'hour, minute, created_at',
+    );
+
+    return rows.map(UsageSchedule.fromMap).toList();
+  }
+
+  @override
+  Future<void> upsert(UsageSchedule schedule) async {
+    final id = schedule.id?.trim() ?? '';
+
+    if (id.isEmpty || schedule.userId.trim().isEmpty) {
+      throw const AppException(
+        AppException.validation,
+        'Jadwal pengingat tidak valid.',
+      );
+    }
+
+    await (await h.database).insert(
+      'usage_schedules',
+      schedule.toMap(),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  @override
+  Future<void> delete(String id, String userId) async {
+    await (await h.database).delete(
+      'usage_schedules',
+      where: 'id = ? AND user_id = ?',
+      whereArgs: [id, userId],
     );
   }
 }

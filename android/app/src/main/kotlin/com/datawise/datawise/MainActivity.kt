@@ -1,11 +1,7 @@
 package com.datawise.datawise
 
 import io.flutter.embedding.android.FlutterActivity
-import io.flutter.embedding.engine.FlutterEngine
 
-class MainActivity : FlutterActivity() {
-    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
-        super.configureFlutterEngine(flutterEngine)
-        UsageChannel(this).register(flutterEngine.dartExecutor.binaryMessenger)
-    }
-}
+// Channel 'datawise/usage' kini disediakan plugin `datawise_usage_stats`
+// sehingga tersedia juga pada isolate background WorkManager.
+class MainActivity : FlutterActivity()

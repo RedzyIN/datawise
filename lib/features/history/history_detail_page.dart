@@ -4,8 +4,7 @@ import 'package:provider/provider.dart';
 import '../../core/theme.dart';
 
 import '../../models/models.dart';
-import '../../repositories/quota_category_repository.dart';
-import '../../repositories/usage_repository.dart';
+import 'history_detail_provider.dart';
 
 class HistoryDetailPage extends StatefulWidget {
   final DataPackage package;
@@ -19,83 +18,22 @@ class HistoryDetailPage extends StatefulWidget {
 class _HistoryDetailPageState extends State<HistoryDetailPage> {
   AppPageColors get pal => AppPageColors.of(context);
 
-  late Future<_HistoryDetailData> _dataFuture;
+  String? _requestedPackageId;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _dataFuture = _loadData();
-  }
 
-  Future<_HistoryDetailData> _loadData() async {
     final packageId = widget.package.id;
+    if (packageId == _requestedPackageId) return;
 
-    if (packageId == null || packageId.isEmpty) {
-      throw Exception('ID paket tidak ditemukan.');
-    }
+    _requestedPackageId = packageId;
 
-    final usageRepository = context.read<UsageRepository>();
-    final categoryRepository = context.read<QuotaCategoryRepository>();
-
-    final records = await usageRepository.getRecords(packageId);
-    final allocations = await usageRepository.getAllocationsByPackage(
-      packageId,
-    );
-    final categories = await categoryRepository.getByPackage(packageId);
-
-    // DEVICE_TOTAL tidak dihitung karena dapat tumpang tindih
-    // dengan APP_USAGE. Ringkasan menggunakan allocations.
-    final categoryNames = <String, String>{
-      for (final category in categories)
-        if (category.id != null) category.id!: category.categoryName,
-    };
-
-    final categoryTotals = <String, int>{};
-    final recordTotals = <String, int>{};
-
-    int unclassifiedBytes = 0;
-
-    for (final allocation in allocations) {
-      final categoryId = allocation.quotaCategoryId;
-
-      if (categoryId == null) {
-        unclassifiedBytes += allocation.allocatedBytes;
-      } else {
-        categoryTotals.update(
-          categoryId,
-          (value) => value + allocation.allocatedBytes,
-          ifAbsent: () => allocation.allocatedBytes,
-        );
-      }
-
-      recordTotals.update(
-        allocation.usageRecordId,
-        (value) => value + allocation.allocatedBytes,
-        ifAbsent: () => allocation.allocatedBytes,
-      );
-    }
-
-    final usageDetails = records.where((record) {
-      return record.id != null &&
-          recordTotals.containsKey(record.id) &&
-          record.recordScope != UsageRecordScope.deviceTotal;
-    }).toList();
-
-    usageDetails.sort((a, b) => b.recordedAt.compareTo(a.recordedAt));
-
-    final totalUsedBytes = allocations.fold<int>(
-      0,
-      (total, allocation) => total + allocation.allocatedBytes,
-    );
-
-    return _HistoryDetailData(
-      categoryNames: categoryNames,
-      categoryTotals: categoryTotals,
-      recordTotals: recordTotals,
-      usageDetails: usageDetails,
-      totalUsedBytes: totalUsedBytes,
-      unclassifiedBytes: unclassifiedBytes,
-    );
+    // Pembacaan repository dilakukan Provider, bukan halaman.
+    Future.microtask(() {
+      if (!mounted) return;
+      context.read<HistoryDetailProvider>().load(packageId);
+    });
   }
 
   String _formatBytes(int bytes) {
@@ -171,9 +109,7 @@ class _HistoryDetailPageState extends State<HistoryDetailPage> {
   }
 
   Future<void> _retry() async {
-    setState(() {
-      _dataFuture = _loadData();
-    });
+    await context.read<HistoryDetailProvider>().load(widget.package.id);
   }
 
   @override
@@ -195,18 +131,14 @@ class _HistoryDetailPageState extends State<HistoryDetailPage> {
           ),
         ),
       ),
-      body: FutureBuilder<_HistoryDetailData>(
-        future: _dataFuture,
-        builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
+      body: Builder(
+        builder: (context) {
+          final detail = context.watch<HistoryDetailProvider>();
+          final data = detail.data;
+
+          if (detail.isLoading && data == null) {
             return Center(child: CircularProgressIndicator(color: pal.primary));
           }
-
-          if (snapshot.hasError) {
-            return _buildErrorState();
-          }
-
-          final data = snapshot.data;
 
           if (data == null) {
             return _buildErrorState();
@@ -218,7 +150,7 @@ class _HistoryDetailPageState extends State<HistoryDetailPage> {
     );
   }
 
-  Widget _buildContent(_HistoryDetailData data) {
+  Widget _buildContent(HistoryDetailData data) {
     final package = widget.package;
     final statusColor = _statusColor(package.status);
 
@@ -286,7 +218,7 @@ class _HistoryDetailPageState extends State<HistoryDetailPage> {
     );
   }
 
-  Widget _buildUsageSummary(_HistoryDetailData data) {
+  Widget _buildUsageSummary(HistoryDetailData data) {
     final totalQuota = widget.package.advertisedTotalQuotaBytes;
     final percentage = totalQuota > 0
         ? (data.totalUsedBytes / totalQuota * 100)
@@ -339,7 +271,7 @@ class _HistoryDetailPageState extends State<HistoryDetailPage> {
     );
   }
 
-  Widget _buildCategorySection(_HistoryDetailData data) {
+  Widget _buildCategorySection(HistoryDetailData data) {
     final categoryEntries = data.categoryTotals.entries.toList()
       ..sort((a, b) => b.value.compareTo(a.value));
 
@@ -426,7 +358,7 @@ class _HistoryDetailPageState extends State<HistoryDetailPage> {
     );
   }
 
-  Widget _buildUsageHistorySection(_HistoryDetailData data) {
+  Widget _buildUsageHistorySection(HistoryDetailData data) {
     return _buildCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -604,22 +536,4 @@ class _HistoryDetailPageState extends State<HistoryDetailPage> {
       ),
     );
   }
-}
-
-class _HistoryDetailData {
-  final Map<String, String> categoryNames;
-  final Map<String, int> categoryTotals;
-  final Map<String, int> recordTotals;
-  final List<UsageRecord> usageDetails;
-  final int totalUsedBytes;
-  final int unclassifiedBytes;
-
-  const _HistoryDetailData({
-    required this.categoryNames,
-    required this.categoryTotals,
-    required this.recordTotals,
-    required this.usageDetails,
-    required this.totalUsedBytes,
-    required this.unclassifiedBytes,
-  });
 }

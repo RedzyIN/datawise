@@ -12,4 +12,6 @@ export 'quota_category.dart';
 export 'usage_allocation.dart';
 export 'usage_reading.dart';
 export 'usage_record.dart';
+export 'usage_schedule.dart';
 export 'user_setting.dart';
+export 'theme_palette.dart';

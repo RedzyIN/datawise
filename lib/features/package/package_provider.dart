@@ -2,20 +2,106 @@ import 'package:flutter/foundation.dart';
 
 import '../../models/models.dart';
 import '../../repositories/package_repository.dart';
+import '../../repositories/usage_repository.dart';
+import '../../services/package_reminder_service.dart';
+import '../../services/usage_totals.dart';
 import 'package_validator.dart';
 
 class PackageProvider extends ChangeNotifier {
-  PackageProvider(PackageRepository repository) : _repository = repository;
+  PackageProvider(
+    PackageRepository repository, {
+    this.usageRepo,
+    this.reminderService,
+  }) : _repository = repository;
 
   final PackageRepository _repository;
 
+  /// Opsional agar daftar paket tetap dapat dipakai tanpa modul pemakaian.
+  final UsageRepository? usageRepo;
+
+  /// Pengingat masa aktif (notifikasi terjadwal). Opsional agar pengujian dan
+  /// pemakaian tanpa notifikasi tetap berjalan.
+  final PackageReminderService? reminderService;
+
   List<DataPackage> _packages = [];
+  final Map<String, int> _usedBytesByPackage = {};
+
+  /// Pemakaian yang sudah terjadi sebelum paket dicatat di DATAWISE.
+  final Map<String, int> _initialUsedByPackage = {};
+
   bool _isLoading = false;
   String? _errorMessage;
 
   List<DataPackage> get packages => _packages;
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
+
+  /// Pemakaian efektif (mobile) yang tercatat untuk satu paket.
+  /// Angka ini memakai aturan yang sama dengan Dashboard sehingga
+  /// DEVICE_TOTAL dan APP_USAGE tidak dijumlahkan bersamaan.
+  int usedBytesFor(String? packageId) {
+    if (packageId == null) return 0;
+    return _usedBytesByPackage[packageId] ?? 0;
+  }
+
+  /// Baseline "Kuota Sudah Terpakai" milik satu paket (0 jika tidak ada).
+  int initialUsedFor(String? packageId) {
+    if (packageId == null) return 0;
+    return _initialUsedByPackage[packageId] ?? 0;
+  }
+
+  int remainingBytesFor(DataPackage package) {
+    final remaining =
+        package.advertisedTotalQuotaBytes - usedBytesFor(package.id);
+    return remaining < 0 ? 0 : remaining;
+  }
+
+  /// Memuat pemakaian satu paket, misalnya saat halaman detail dibuka langsung.
+  Future<void> loadUsageFor(DataPackage package) async {
+    final packageId = package.id;
+    final repo = usageRepo;
+    if (packageId == null || repo == null) return;
+
+    try {
+      final records = await repo.getRecords(packageId);
+      final used = totalEffectiveUsageBytes(records);
+      final baseline = initialBaselineBytes(records);
+
+      if (_usedBytesByPackage[packageId] == used &&
+          _initialUsedByPackage[packageId] == baseline) {
+        return;
+      }
+
+      _usedBytesByPackage[packageId] = used;
+      _initialUsedByPackage[packageId] = baseline;
+      notifyListeners();
+    } catch (_) {
+      // Kegagalan memuat pemakaian tidak boleh menggagalkan informasi paket.
+    }
+  }
+
+  Future<void> _loadUsageTotals(List<DataPackage> packages) async {
+    final repo = usageRepo;
+    if (repo == null) return;
+
+    for (final package in packages) {
+      final packageId = package.id;
+      if (packageId == null) continue;
+
+      try {
+        final records = await repo.getRecords(packageId);
+        _usedBytesByPackage[packageId] = totalEffectiveUsageBytes(records);
+        _initialUsedByPackage[packageId] = initialBaselineBytes(records);
+      } catch (_) {
+        // Biarkan angka lama (atau 0) jika catatan pemakaian gagal dibaca.
+      }
+    }
+  }
+
+  Future<void> _reload(String userId) async {
+    _packages = await _repository.getAll(userId);
+    await _loadUsageTotals(_packages);
+  }
 
   /// Paket utama (ACTIVE) yang belum kedaluwarsa.
   DataPackage? get activePackage {
@@ -50,7 +136,7 @@ class PackageProvider extends ChangeNotifier {
       }
 
       await _repository.markExpired(userId);
-      _packages = await _repository.getAll(userId);
+      await _reload(userId);
     } on AppException catch (e) {
       _errorMessage = e.message;
     } catch (_) {
@@ -78,7 +164,8 @@ class PackageProvider extends ChangeNotifier {
         initialUsedBytes: initialUsedBytes,
       );
 
-      _packages = await _repository.getAll(package.userId);
+      await _reload(package.userId);
+      await _syncReminders(package.userId);
     });
   }
 
@@ -95,7 +182,8 @@ class PackageProvider extends ChangeNotifier {
 
       await _repository.update(package);
 
-      _packages = await _repository.getAll(package.userId);
+      await _reload(package.userId);
+      await _syncReminders(package.userId);
     });
   }
 
@@ -113,7 +201,8 @@ class PackageProvider extends ChangeNotifier {
         ),
       );
 
-      _packages = await _repository.getAll(userId);
+      await _reload(userId);
+      await _syncReminders(userId);
     });
   }
 
@@ -131,8 +220,18 @@ class PackageProvider extends ChangeNotifier {
   Future<bool> deletePackage(String packageId, String userId) async {
     return _run(() async {
       await _ownedPackage(packageId, userId);
+
+      // Paket yang dihapus tidak lagi ditemukan oleh sinkronisasi, jadi
+      // pengingatnya dibatalkan lebih dulu.
+      try {
+        await reminderService?.cancelFor(packageId);
+      } catch (error) {
+        debugPrint('[DATAWISE package] gagal membatalkan pengingat: $error');
+      }
+
       await _repository.delete(packageId);
-      _packages = await _repository.getAll(userId);
+      await _reload(userId);
+      await _syncReminders(userId);
     });
   }
 
@@ -148,8 +247,22 @@ class PackageProvider extends ChangeNotifier {
 
       await _repository.setActive(userId, packageId);
 
-      _packages = await _repository.getAll(userId);
+      await _reload(userId);
+      await _syncReminders(userId);
     });
+  }
+
+  /// Menyelaraskan pengingat masa aktif tanpa menggagalkan operasi paket.
+  Future<void> _syncReminders(String userId) async {
+    final service = reminderService;
+    if (service == null) return;
+
+    try {
+      await service.syncForUser(userId);
+    } catch (error, stack) {
+      debugPrint('[DATAWISE package] gagal menyelaraskan pengingat: $error');
+      debugPrintStack(stackTrace: stack, label: '[DATAWISE package] reminder');
+    }
   }
 
   Future<DataPackage> _ownedPackage(String packageId, String userId) async {

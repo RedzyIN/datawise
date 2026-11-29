@@ -31,8 +31,6 @@ dependencies:
   flutter:
     sdk: flutter
 
-  # The following adds the Cupertino Icons font to your application.
-  # Use with the CupertinoIcons class for iOS style icons.
   cupertino_icons: ^1.0.8
   firebase_core: ^5.1.0
   firebase_auth: ^7.0.1
@@ -44,6 +42,18 @@ dependencies:
   flutter_timezone: ^5.1.1
   fl_chart: ^1.3.0
   intl: ^0.20.3
+  workmanager: ^0.10.10
+
+  # Channel NetworkStats milik aplikasi, dikemas sebagai plugin agar tersedia
+  # pada isolate background WorkManager (notifikasi saat aplikasi ditutup).
+  datawise_usage_stats:
+    path: packages/datawise_usage_stats
+
+  # Data Export & Backup
+  path_provider: ^2.1.5
+  share_plus: ^13.3.1
+  cross_file: ^0.3.5+2
+
 
 dev_dependencies:
   flutter_test:
@@ -56,9 +66,17 @@ dev_dependencies:
   # package. See that file for information about deactivating specific lint
   # rules and activating additional ones.
   flutter_lints: ^6.0.0
+  flutter_launcher_icons: ^0.14.4
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec
+
+flutter_launcher_icons:
+  android: true
+  ios: false
+  image_path: "assets/icon/logo_datawise_icon_app.png"
+  adaptive_icon_background: "#FFFFFF"
+  adaptive_icon_foreground: "assets/icon/logo_datawise_icon_app_foreground.png"
 
 # The following section is specific to Flutter packages.
 flutter:

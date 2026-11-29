@@ -5,10 +5,12 @@ import 'package:flutter/foundation.dart';
 import '../../models/models.dart';
 import '../../repositories/repositories.dart';
 import '../../services/alert_service.dart';
+import '../../services/dashboard_data_limit_calculator.dart';
 import '../../services/data_limit_service.dart';
+import '../../services/app_usage_sync_service.dart';
 import '../../services/planner_service.dart';
 import '../../services/usage_service.dart';
-import '../../services/usage_sync_service.dart';
+import '../../services/usage_totals.dart';
 
 enum DashboardLoad { loading, ready, noPackage, error }
 
@@ -43,11 +45,12 @@ class DashboardProvider extends ChangeNotifier {
     this._alertService, {
     this.categoryRepo,
     this.dataLimitRepo,
-    UsageSyncService? syncService,
+    this.dataLimitService,
+    required AppUsageSyncService syncService,
     DashboardPlanner? planner,
   }) : _usageRepo = usageRepo,
        _usageService = usageService,
-       _sync = syncService ?? UsageSyncServiceImpl(usageService, usageRepo),
+       _sync = syncService,
        _planner = planner ?? PlannerService.calculate;
 
   final PackageRepository _packageRepo;
@@ -58,7 +61,11 @@ class DashboardProvider extends ChangeNotifier {
   final QuotaCategoryRepository? categoryRepo;
   final DataLimitRepository? dataLimitRepo;
 
-  final UsageSyncService _sync;
+  /// Layanan Data Limit Warning (penyimpanan + notifikasi). Opsional agar
+  /// Dashboard tetap dapat dipakai tanpa fitur minggu 2.
+  final DataLimitService? dataLimitService;
+
+  final AppUsageSyncService _sync;
   final DashboardPlanner _planner;
 
   DashboardLoad loadState = DashboardLoad.loading;
@@ -68,18 +75,51 @@ class DashboardProvider extends ChangeNotifier {
   List<UsageRecord> records = const [];
 
   List<CategoryUsage> categoryUsage = const [];
-  int unclassifiedBytes = 0;
 
-  DataLimitStatus dataLimit = DataLimitStatus.none;
+  /// Byte APP_USAGE efektif yang tidak memiliki kategori valid.
+  int unclassifiedAppBytes = 0;
+
+  /// Selisih DEVICE_TOTAL terhadap jumlah APP_USAGE pada hari yang memakai
+  /// DEVICE_TOTAL. Selisih ini tidak pernah dibebankan ke kategori.
+  int unmappedDeviceBytes = 0;
+
+  /// Total byte yang tidak masuk kategori mana pun untuk UI lama. Nilainya
+  /// gabungan dua state di atas dan tidak memengaruhi perhitungan kategori.
+  int get unclassifiedBytes => unclassifiedAppBytes + unmappedDeviceBytes;
+
+  DashboardDataLimitStatus dataLimit = DashboardDataLimitStatus.none;
 
   Map<DateTime, int> dailyUsage = const {};
+
+  /// Pemakaian efektif yang berasal dari catatan tersimpan di repository.
+  ///
+  /// Berbeda dari [dailyUsage], peta ini tidak memuat statistik perangkat
+  /// sementara hari ini, sehingga Analitik hanya menggambar data nyata.
+  Map<DateTime, int> storedDailyUsage = const {};
+
+  /// Sisa kuota paket aktif.
+  ///
+  /// Hasil Planner dipakai bila tersedia. Selama Planner belum menghasilkan
+  /// angka, sisa dihitung dari kuota paket dikurangi pemakaian efektif agar
+  /// prediksi tetap dapat memakai data nyata.
+  int get remainingBytes {
+    final p = package;
+    if (p == null) return 0;
+
+    final planned = plan;
+    if (planned != null) return planned.remainingBytes;
+
+    final remaining = p.advertisedTotalQuotaBytes - totalUsedBytes;
+    return remaining < 0 ? 0 : remaining;
+  }
+
   String? errorMessage;
 
   int totalUsedBytes = 0;
 
   bool hasPermission = false;
   UsageReading? lastReading;
-  UsageSyncResult? lastSync;
+  AppUsageSyncResult? lastSync;
   String? syncMessage;
   DateTime? lastUpdatedAt;
 
@@ -100,52 +140,7 @@ class DashboardProvider extends ChangeNotifier {
   Map<DateTime, List<UsageRecord>> _buildEffectiveRecords(
     List<UsageRecord> sourceRecords,
   ) {
-    final grouped = <DateTime, List<UsageRecord>>{};
-
-    for (final record in sourceRecords) {
-      if (record.networkType == NetworkType.wifi) continue;
-
-      final day = dateOnly(record.periodStartAt);
-      grouped.putIfAbsent(day, () => []).add(record);
-    }
-
-    final result = <DateTime, List<UsageRecord>>{};
-
-    for (final entry in grouped.entries) {
-      final dayRecords = entry.value;
-
-      final manualRecords = dayRecords.where(
-        (record) =>
-            record.source == UsageSource.manual &&
-            record.recordScope == UsageRecordScope.manualTotal,
-      );
-
-      final deviceRecords = dayRecords.where(
-        (record) =>
-            record.source == UsageSource.android &&
-            record.recordScope == UsageRecordScope.deviceTotal,
-      );
-
-      final appRecords = dayRecords.where(
-        (record) =>
-            record.source == UsageSource.android &&
-            record.recordScope == UsageRecordScope.appUsage,
-      );
-
-      final Iterable<UsageRecord> selectedRecords;
-
-      if (manualRecords.isNotEmpty) {
-        selectedRecords = manualRecords;
-      } else if (deviceRecords.isNotEmpty) {
-        selectedRecords = deviceRecords;
-      } else {
-        selectedRecords = appRecords;
-      }
-
-      result[entry.key] = selectedRecords.toList();
-    }
-
-    return result;
+    return effectiveUsageRecordsByDay(sourceRecords);
   }
 
   void _resetForNoPackage() {
@@ -154,10 +149,12 @@ class DashboardProvider extends ChangeNotifier {
     records = const [];
 
     categoryUsage = const [];
-    unclassifiedBytes = 0;
-    dataLimit = DataLimitStatus.none;
+    unclassifiedAppBytes = 0;
+    unmappedDeviceBytes = 0;
+    dataLimit = DashboardDataLimitStatus.none;
 
     dailyUsage = const {};
+    storedDailyUsage = const {};
     totalUsedBytes = 0;
 
     planUnavailable = false;
@@ -217,11 +214,16 @@ class DashboardProvider extends ChangeNotifier {
 
         if (gen != _generation) return;
 
-        lastSync = sync;
-        lastReading = sync.reading;
-        syncMessage = sync.saved ? null : sync.message;
+        final deviceReading = sync.deviceReading;
+        final deviceSaved =
+            deviceReading != null && deviceReading.status == UsageReadStatus.ok;
+        final appSaved = sync.savedAppRecords > 0;
 
-        if (sync.saved) {
+        lastSync = sync;
+        lastReading = deviceReading;
+        syncMessage = deviceSaved || appSaved ? null : deviceReading?.message;
+
+        if (deviceSaved || appSaved) {
           lastUpdatedAt = DateTime.now();
         }
       } else {
@@ -262,6 +264,13 @@ class DashboardProvider extends ChangeNotifier {
             (sum, record) => sum + record.totalBytes,
           ),
       };
+      // Analytics hanya menggunakan catatan historis,
+      // tidak memasukkan statistik sesi hari ini.
+      final loadedStoredDaily = Map<DateTime, int>.from(loadedDaily);
+
+      if (lastReading != null) {
+        loadedStoredDaily.remove(today);
+      }
 
       final totalUsed = loadedDaily.values.fold<int>(
         0,
@@ -270,37 +279,87 @@ class DashboardProvider extends ChangeNotifier {
 
       final todayUsed = loadedDaily[today] ?? 0;
 
-      // Simpan ID catatan yang benar-benar digunakan dalam perhitungan.
-      final effectiveRecordIds = <String>{
-        for (final dayRecords in effectiveRecords.values)
-          for (final record in dayRecords)
-            if (record.id != null) record.id!,
+      // Sumber alokasi kategori hanya catatan yang memang boleh memiliki
+      // alokasi pada hari efektifnya:
+      // - hari MANUAL_TOTAL -> alokasi manual pengguna;
+      // - hari DEVICE_TOTAL -> APP_USAGE hari itu (DEVICE_TOTAL tidak pernah
+      //   dialokasikan);
+      // - hari APP_USAGE    -> APP_USAGE itu sendiri.
+      // Karena satu hari hanya memakai satu sumber efektif, alokasi dari
+      // MANUAL_TOTAL dan APP_USAGE tidak pernah dijumlahkan bersamaan.
+      final loadedByDay = <DateTime, List<UsageRecord>>{};
+
+      for (final record in loadedRecords) {
+        if (record.networkType == NetworkType.wifi) continue;
+
+        loadedByDay
+            .putIfAbsent(dateOnly(record.periodStartAt), () => [])
+            .add(record);
+      }
+
+      final allocationSourceRecords = <UsageRecord>[];
+
+      for (final entry in effectiveRecords.entries) {
+        final manualIsEffective = entry.value.any(
+          (record) => record.recordScope == UsageRecordScope.manualTotal,
+        );
+
+        if (manualIsEffective) {
+          // MANUAL_TOTAL adalah deklarasi total pengguna untuk hari itu;
+          // APP_USAGE pada hari yang sama tidak boleh ikut dialokasikan.
+          allocationSourceRecords.addAll(
+            entry.value.where(
+              (record) =>
+                  record.id != null &&
+                  record.recordScope == UsageRecordScope.manualTotal,
+            ),
+          );
+          continue;
+        }
+
+        // DEVICE_TOTAL maupun APP_USAGE sebagai sumber efektif tetap memakai
+        // APP_USAGE hari itu untuk kategori. DEVICE_TOTAL tidak dialokasikan.
+        allocationSourceRecords.addAll(
+          (loadedByDay[entry.key] ?? const <UsageRecord>[]).where(
+            (record) =>
+                record.id != null &&
+                record.recordScope == UsageRecordScope.appUsage,
+          ),
+        );
+      }
+
+      final allocationSourceIds = <String>{
+        for (final record in allocationSourceRecords) record.id!,
       };
 
-      // Hitung alokasi hanya dari catatan pemakaian efektif.
+      // Hitung alokasi hanya dari catatan sumber kategori di atas. Dengan
+      // begitu alokasi APP_USAGE tetap terbaca walau DEVICE_TOTAL tersedia.
       final allocatedByCategory = <String, int>{};
       final allocatedByRecord = <String, int>{};
 
       for (final allocation in allocations) {
-        if (!effectiveRecordIds.contains(allocation.usageRecordId)) {
+        if (!allocationSourceIds.contains(allocation.usageRecordId)) {
           continue;
         }
-
-        allocatedByRecord.update(
-          allocation.usageRecordId,
-          (value) => value + allocation.allocatedBytes,
-          ifAbsent: () => allocation.allocatedBytes,
-        );
 
         final categoryId = allocation.quotaCategoryId;
 
         if (categoryId != null) {
+          allocatedByRecord.update(
+            allocation.usageRecordId,
+            (value) => value + allocation.allocatedBytes,
+            ifAbsent: () => allocation.allocatedBytes,
+          );
+
           allocatedByCategory.update(
             categoryId,
             (value) => value + allocation.allocatedBytes,
             ifAbsent: () => allocation.allocatedBytes,
           );
         }
+
+        // Alokasi UNCLASSIFIED (quota_category_id null) sengaja tidak
+        // dihitung sebagai pemakaian kategori.
       }
 
       // Bentuk ringkasan kategori untuk Dashboard.
@@ -314,20 +373,55 @@ class DashboardProvider extends ChangeNotifier {
           ),
       ];
 
-      // Hitung pemakaian yang belum dialokasikan ke kategori.
-      var unallocated = 0;
+      // Byte APP_USAGE efektif yang tidak masuk kategori mana pun, termasuk
+      // alokasi UNCLASSIFIED. Angka ini berbeda dari selisih perangkat.
+      var unclassifiedApp = 0;
 
-      for (final dayRecords in effectiveRecords.values) {
-        for (final record in dayRecords) {
-          final allocated = record.id == null
-              ? 0
-              : allocatedByRecord[record.id!] ?? 0;
+      for (final record in allocationSourceRecords) {
+        if (record.recordScope != UsageRecordScope.appUsage) continue;
 
-          final remainder = record.totalBytes - allocated;
+        final allocated = allocatedByRecord[record.id!] ?? 0;
+        final remainder = record.totalBytes - allocated;
 
-          if (remainder > 0) {
-            unallocated += remainder;
-          }
+        if (remainder > 0) {
+          unclassifiedApp += remainder;
+        }
+      }
+
+      // Selisih DEVICE_TOTAL terhadap jumlah APP_USAGE pada hari yang sama.
+      // Selisih ini tidak dialokasikan ke kategori dan tidak digabung dengan
+      // UNCLASSIFIED milik APP_USAGE.
+      final appBytesByDay = <DateTime, int>{};
+
+      for (final record in loadedRecords) {
+        if (record.networkType == NetworkType.wifi ||
+            record.recordScope != UsageRecordScope.appUsage) {
+          continue;
+        }
+
+        final day = dateOnly(record.periodStartAt);
+        appBytesByDay.update(
+          day,
+          (value) => value + record.totalBytes,
+          ifAbsent: () => record.totalBytes,
+        );
+      }
+
+      var unmappedDevice = 0;
+
+      for (final entry in effectiveRecords.entries) {
+        final deviceBytes = entry.value
+            .where(
+              (record) => record.recordScope == UsageRecordScope.deviceTotal,
+            )
+            .fold<int>(0, (sum, record) => sum + record.totalBytes);
+
+        if (deviceBytes <= 0) continue;
+
+        final difference = deviceBytes - (appBytesByDay[entry.key] ?? 0);
+
+        if (difference > 0) {
+          unmappedDevice += difference;
         }
       }
 
@@ -357,23 +451,43 @@ class DashboardProvider extends ChangeNotifier {
         }
       }
 
-      if (gen != _generation) return;
-
-      // Evaluasi batas penggunaan harian.
-      final loadedDataLimit = DataLimitService.evaluate(
+      // Evaluasi batas penggunaan harian. Bila pengguna belum mengatur batas
+      // manual, target harian Data Planner dipakai sebagai fallback sehingga
+      // Dashboard dan notifikasi memakai angka batas yang sama.
+      final loadedDataLimit = DashboardDataLimitCalculator.evaluate(
         limitSetting,
         todayUsed,
+        plannerDailyTargetBytes: plannerResult?.dailyTargetBytes,
       );
+
+      // Data Limit Warning memakai angka pemakaian yang sama dengan Dashboard.
+      // Notifikasi deduplikasi per paket, tanggal, dan ambang.
+      final limitNotifier = dataLimitService;
+      if (limitNotifier != null) {
+        try {
+          await limitNotifier.evaluateAndNotify(
+            packageId: packageId,
+            userId: userId,
+            usedBytes: todayUsed,
+            plannerResult: plannerResult,
+          );
+        } catch (_) {
+          // Kegagalan notifikasi tidak boleh menggagalkan Dashboard.
+        }
+      }
+
+      if (gen != _generation) return;
 
       // Perbarui seluruh state setelah proses pemuatan selesai.
       package = active;
       records = loadedRecords;
-
       categoryUsage = loadedCategoryUsage;
-      unclassifiedBytes = unallocated;
+      unclassifiedAppBytes = unclassifiedApp;
+      unmappedDeviceBytes = unmappedDevice;
 
       dataLimit = loadedDataLimit;
       dailyUsage = loadedDaily;
+      storedDailyUsage = loadedStoredDaily;
       totalUsedBytes = totalUsed;
 
       plan = plannerResult;

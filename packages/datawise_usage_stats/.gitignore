@@ -1,0 +1,5 @@
+.dart_tool/
+build/
+# Paket ini adalah library lokal; lockfile dihasilkan oleh `flutter pub get`
+# aplikasi induk dan tidak perlu disimpan.
+pubspec.lock

@@ -6,8 +6,12 @@ import '../../services/usage_service.dart';
 import '../../services/usage_sync_service.dart';
 
 class UsageProvider extends ChangeNotifier {
-  UsageProvider(this._service, this._usageRepo, this._categoryRepo)
-    : _sync = UsageSyncServiceImpl(_service, _usageRepo);
+  UsageProvider(
+    this._service,
+    this._usageRepo,
+    this._categoryRepo, {
+    UsageSyncService? syncService,
+  }) : _sync = syncService ?? UsageSyncServiceImpl(_service, _usageRepo);
 
   final UsageService _service;
   final UsageRepository _usageRepo;
@@ -193,14 +197,22 @@ class UsageProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> openInternetSettings() async {
+  /// Membuka pengaturan internet Android.
+  ///
+  /// Mengembalikan `false` bila halaman pengaturan tidak dapat dibuka, sehingga
+  /// UI dapat menampilkan [errorMessage] lewat SnackBar.
+  Future<bool> openInternetSettings() async {
+    var opened = false;
+
     try {
-      await _service.openInternetSettings();
-      _errorMessage = null;
+      opened = await _service.openInternetSettings();
+      _errorMessage = opened ? null : 'Pengaturan jaringan Android tidak dapat dibuka pada perangkat ini.';
     } catch (e) {
       _handleError(e);
     }
 
     notifyListeners();
+
+    return opened;
   }
 }
