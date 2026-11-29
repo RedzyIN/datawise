@@ -4,21 +4,17 @@
 // sudah tersimpan di repository (usage_records) lewat DashboardProvider.
 // Bila riwayat belum cukup, fitur ditandai "Belum aktif" dan sumber datanya
 // dijelaskan, sesuai hasil yang diminta PRD 12.3.
+//
+// Seluruh warna diambil dari AppPageColors sehingga halaman mengikuti tema
+// aplikasi: Light Theme memakai palet terang, Dark Theme memakai palet gelap.
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/constants.dart';
+import '../../core/theme.dart';
 import '../../models/models.dart';
 import '../dashboard/dashboard_provider.dart';
-
-const _teal = Color(0xFF00796F);
-const _deepTeal = Color(0xFF00695C);
-const _mint = Color(0xFFE4FBF7);
-const _ink = Color(0xFF073B3A);
-const _muted = Color(0xFF66817E);
-const _line = Color(0xFFD7F0EC);
-const _barBright = Color(0xFF7FEBDD);
 
 /// Skala yang sama dengan Dashboard agar ukuran teks dan kartu konsisten.
 const double _k = 1.2;
@@ -97,6 +93,7 @@ class _UsageAnalyticsPageState extends State<UsageAnalyticsPage> {
 
   @override
   Widget build(BuildContext context) {
+    final pal = AppPageColors.of(context);
     final d = context.watch<DashboardProvider>();
     final today = dateOnly(DateTime.now());
 
@@ -122,11 +119,11 @@ class _UsageAnalyticsPageState extends State<UsageAnalyticsPage> {
 
     return Scaffold(
       body: Container(
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: [Color(0xFFE4FBF7), Color(0xFFF7FFFD)],
+            colors: [pal.background, pal.backgroundEnd],
           ),
         ),
         child: SafeArea(
@@ -135,7 +132,7 @@ class _UsageAnalyticsPageState extends State<UsageAnalyticsPage> {
               _Header(onBack: () => Navigator.pop(context)),
               Expanded(
                 child: RefreshIndicator(
-                  color: _teal,
+                  color: pal.primary,
                   onRefresh: _refresh,
                   child: ListView(
                     physics: const AlwaysScrollableScrollPhysics(),
@@ -144,7 +141,7 @@ class _UsageAnalyticsPageState extends State<UsageAnalyticsPage> {
                       Text(
                         'Tren Pemakaian',
                         style: TextStyle(
-                          color: _ink,
+                          color: pal.ink,
                           fontSize: _u(15),
                           fontWeight: FontWeight.w800,
                         ),
@@ -154,7 +151,7 @@ class _UsageAnalyticsPageState extends State<UsageAnalyticsPage> {
                         'Analitik harian dari catatan pemakaian tersimpan. '
                         'Angka adalah estimasi perangkat, bukan catatan resmi operator.',
                         style: TextStyle(
-                          color: _muted,
+                          color: pal.muted,
                           fontSize: _u(8.5),
                           height: 1.35,
                         ),
@@ -176,7 +173,7 @@ class _UsageAnalyticsPageState extends State<UsageAnalyticsPage> {
                           const Spacer(),
                           Text(
                             '$storedDays hari tercatat',
-                            style: TextStyle(color: _muted, fontSize: _u(8)),
+                            style: TextStyle(color: pal.muted, fontSize: _u(8)),
                           ),
                         ],
                       ),
@@ -245,6 +242,8 @@ class _Header extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final pal = AppPageColors.of(context);
+
     return Padding(
       padding: EdgeInsets.fromLTRB(_u(12), _u(8), _u(12), _u(2)),
       child: Row(
@@ -254,7 +253,11 @@ class _Header extends StatelessWidget {
             radius: _u(20),
             child: Padding(
               padding: EdgeInsets.all(_u(6)),
-              child: Icon(Icons.arrow_back_rounded, color: _ink, size: _u(18)),
+              child: Icon(
+                Icons.arrow_back_rounded,
+                color: pal.ink,
+                size: _u(18),
+              ),
             ),
           ),
           SizedBox(width: _u(3)),
@@ -264,7 +267,7 @@ class _Header extends StatelessWidget {
               Text(
                 'DATAWISE',
                 style: TextStyle(
-                  color: _ink,
+                  color: pal.ink,
                   fontWeight: FontWeight.w800,
                   fontSize: _u(11),
                   letterSpacing: .4,
@@ -272,7 +275,7 @@ class _Header extends StatelessWidget {
               ),
               Text(
                 'Analitik Pemakaian',
-                style: TextStyle(color: _muted, fontSize: _u(8)),
+                style: TextStyle(color: pal.muted, fontSize: _u(8)),
               ),
             ],
           ),
@@ -295,19 +298,21 @@ class _RangeChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final pal = AppPageColors.of(context);
+
     return GestureDetector(
       onTap: onTap,
       child: Container(
         padding: EdgeInsets.symmetric(horizontal: _u(10), vertical: _u(5)),
         decoration: BoxDecoration(
-          color: selected ? _deepTeal : Colors.white,
+          color: selected ? pal.primaryDeep : pal.surface,
           borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: selected ? _deepTeal : _line),
+          border: Border.all(color: selected ? pal.primaryDeep : pal.line),
         ),
         child: Text(
           label,
           style: TextStyle(
-            color: selected ? Colors.white : _teal,
+            color: selected ? pal.onPrimary : pal.primary,
             fontSize: _u(8),
             fontWeight: FontWeight.w700,
           ),
@@ -332,6 +337,7 @@ class _StatusBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final pal = AppPageColors.of(context);
     final sessionNote = todaySessionBytes == null
         ? ''
         : ' Statistik perangkat hari ini (${_gb(todaySessionBytes!)}) belum '
@@ -348,9 +354,9 @@ class _StatusBanner extends StatelessWidget {
       width: double.infinity,
       padding: EdgeInsets.all(_u(9)),
       decoration: BoxDecoration(
-        color: active ? _mint : const Color(0xFFFFF5E8),
+        color: active ? pal.mint : pal.noticeBg,
         borderRadius: BorderRadius.circular(_u(9)),
-        border: Border.all(color: active ? _line : const Color(0xFFF4D7AD)),
+        border: Border.all(color: active ? pal.line : pal.noticeBorder),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -358,7 +364,7 @@ class _StatusBanner extends StatelessWidget {
           Icon(
             active ? Icons.insights_rounded : Icons.hourglass_empty_rounded,
             size: _u(14),
-            color: active ? _teal : Colors.orange.shade800,
+            color: active ? pal.primary : pal.warning,
           ),
           SizedBox(width: _u(7)),
           Expanded(
@@ -368,7 +374,7 @@ class _StatusBanner extends StatelessWidget {
                 Text(
                   active ? 'Data nyata' : 'Belum aktif',
                   style: TextStyle(
-                    color: active ? _teal : Colors.orange.shade900,
+                    color: active ? pal.primary : pal.warningInk,
                     fontSize: _u(8.5),
                     fontWeight: FontWeight.w800,
                   ),
@@ -376,7 +382,11 @@ class _StatusBanner extends StatelessWidget {
                 SizedBox(height: _u(2)),
                 Text(
                   message,
-                  style: TextStyle(color: _ink, fontSize: _u(8), height: 1.35),
+                  style: TextStyle(
+                    color: pal.ink,
+                    fontSize: _u(8),
+                    height: 1.35,
+                  ),
                 ),
               ],
             ),
@@ -402,6 +412,7 @@ class _TrendChartCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final pal = AppPageColors.of(context);
     final targetGb = targetBytes != null && targetBytes! > 0
         ? targetBytes! / kBytesPerGB
         : null;
@@ -417,16 +428,18 @@ class _TrendChartCard extends StatelessWidget {
       width: double.infinity,
       padding: EdgeInsets.fromLTRB(_u(11), _u(11), _u(11), _u(9)),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: pal.surface,
         borderRadius: BorderRadius.circular(_u(13)),
-        border: Border.all(color: _line),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x0F00695C),
-            blurRadius: 14,
-            offset: Offset(0, 4),
-          ),
-        ],
+        border: Border.all(color: pal.line),
+        boxShadow: pal.isDark
+            ? null
+            : const [
+                BoxShadow(
+                  color: Color(0x0F00695C),
+                  blurRadius: 14,
+                  offset: Offset(0, 4),
+                ),
+              ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -437,7 +450,7 @@ class _TrendChartCard extends StatelessWidget {
                 child: Text(
                   'Pemakaian Harian',
                   style: TextStyle(
-                    color: _ink,
+                    color: pal.ink,
                     fontSize: _u(10),
                     fontWeight: FontWeight.w700,
                   ),
@@ -446,14 +459,14 @@ class _TrendChartCard extends StatelessWidget {
               if (targetGb != null)
                 Text(
                   '- - - Target ${_gbShort(targetBytes!)}',
-                  style: TextStyle(color: _muted, fontSize: _u(7)),
+                  style: TextStyle(color: pal.muted, fontSize: _u(7)),
                 ),
             ],
           ),
           SizedBox(height: _u(2)),
           Text(
             'Sumber: catatan pemakaian tersimpan',
-            style: TextStyle(color: _muted, fontSize: _u(7.5)),
+            style: TextStyle(color: pal.muted, fontSize: _u(7.5)),
           ),
           SizedBox(height: _u(10)),
           if (storedDays == 0)
@@ -463,14 +476,18 @@ class _TrendChartCard extends StatelessWidget {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(Icons.show_chart_rounded, size: _u(30), color: _muted),
+                    Icon(
+                      Icons.show_chart_rounded,
+                      size: _u(30),
+                      color: pal.muted,
+                    ),
                     SizedBox(height: _u(6)),
                     Text(
                       hasSessionReading
                           ? 'Belum ada catatan tersimpan untuk digambar.'
                           : 'Belum ada pemakaian yang dapat digambar.',
                       textAlign: TextAlign.center,
-                      style: TextStyle(color: _muted, fontSize: _u(8)),
+                      style: TextStyle(color: pal.muted, fontSize: _u(8)),
                     ),
                   ],
                 ),
@@ -490,7 +507,7 @@ class _TrendChartCard extends StatelessWidget {
                     drawVerticalLine: false,
                     horizontalInterval: maxY / 2,
                     getDrawingHorizontalLine: (_) =>
-                        const FlLine(color: _line, strokeWidth: 1),
+                        FlLine(color: pal.line, strokeWidth: 1),
                   ),
                   borderData: FlBorderData(show: false),
                   titlesData: FlTitlesData(
@@ -507,7 +524,7 @@ class _TrendChartCard extends StatelessWidget {
                         interval: maxY / 2,
                         getTitlesWidget: (value, meta) => Text(
                           _gbShort((value * kBytesPerGB).round()),
-                          style: TextStyle(color: _muted, fontSize: _u(6.5)),
+                          style: TextStyle(color: pal.muted, fontSize: _u(6.5)),
                         ),
                       ),
                     ),
@@ -532,7 +549,9 @@ class _TrendChartCard extends StatelessWidget {
                                   ? _shortDate(day)
                                   : _hari[day.weekday - 1],
                               style: TextStyle(
-                                color: i == points.length - 1 ? _ink : _muted,
+                                color: i == points.length - 1
+                                    ? pal.ink
+                                    : pal.muted,
                                 fontSize: _u(6.5),
                                 fontWeight: i == points.length - 1
                                     ? FontWeight.w800
@@ -546,13 +565,14 @@ class _TrendChartCard extends StatelessWidget {
                   ),
                   lineTouchData: LineTouchData(
                     touchTooltipData: LineTouchTooltipData(
+                      getTooltipColor: (_) => pal.ink,
                       getTooltipItems: (spots) => [
                         for (final spot in spots)
                           LineTooltipItem(
                             '${_longDate(points[spot.x.round()].day)}\n'
                             '${_gb(points[spot.x.round()].bytes)}',
-                            const TextStyle(
-                              color: Colors.white,
+                            TextStyle(
+                              color: pal.surface,
                               fontSize: 11,
                               fontWeight: FontWeight.w600,
                             ),
@@ -568,15 +588,15 @@ class _TrendChartCard extends StatelessWidget {
                       ],
                       isCurved: false,
                       barWidth: 2.4,
-                      color: _teal,
+                      color: pal.primary,
                       dotData: FlDotData(
                         show: true,
                         getDotPainter: (spot, percent, bar, index) =>
                             FlDotCirclePainter(
                               radius: 2.4,
-                              color: _deepTeal,
+                              color: pal.primaryDeep,
                               strokeWidth: 1.4,
-                              strokeColor: Colors.white,
+                              strokeColor: pal.surface,
                             ),
                       ),
                       belowBarData: BarAreaData(
@@ -585,8 +605,8 @@ class _TrendChartCard extends StatelessWidget {
                           begin: Alignment.topCenter,
                           end: Alignment.bottomCenter,
                           colors: [
-                            _barBright.withValues(alpha: .35),
-                            _mint.withValues(alpha: .05),
+                            pal.barBright.withValues(alpha: .35),
+                            pal.mint.withValues(alpha: .05),
                           ],
                         ),
                       ),
@@ -598,7 +618,7 @@ class _TrendChartCard extends StatelessWidget {
                           horizontalLines: [
                             HorizontalLine(
                               y: targetGb,
-                              color: _muted,
+                              color: pal.muted,
                               strokeWidth: 1,
                               dashArray: const [5, 4],
                               label: HorizontalLineLabel(
@@ -606,7 +626,7 @@ class _TrendChartCard extends StatelessWidget {
                                 alignment: Alignment.topRight,
                                 padding: EdgeInsets.only(right: _u(2)),
                                 style: TextStyle(
-                                  color: _muted,
+                                  color: pal.muted,
                                   fontSize: _u(6.5),
                                 ),
                                 labelResolver: (_) => 'Target',
@@ -631,12 +651,14 @@ class _SummaryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final pal = AppPageColors.of(context);
+
     return Container(
       padding: EdgeInsets.all(_u(9)),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: pal.surface,
         borderRadius: BorderRadius.circular(_u(12)),
-        border: Border.all(color: _line),
+        border: Border.all(color: pal.line),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -645,13 +667,13 @@ class _SummaryCard extends StatelessWidget {
             label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(color: _muted, fontSize: _u(7.5)),
+            style: TextStyle(color: pal.muted, fontSize: _u(7.5)),
           ),
           SizedBox(height: _u(4)),
           Text(
             value,
             style: TextStyle(
-              color: _ink,
+              color: pal.ink,
               fontSize: _u(11),
               fontWeight: FontWeight.w800,
             ),
@@ -685,13 +707,15 @@ class _SourceCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final pal = AppPageColors.of(context);
+
     return Container(
       width: double.infinity,
       padding: EdgeInsets.all(_u(11)),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: pal.surface,
         borderRadius: BorderRadius.circular(_u(13)),
-        border: Border.all(color: _line),
+        border: Border.all(color: pal.line),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -699,7 +723,7 @@ class _SourceCard extends StatelessWidget {
           Text(
             'Sumber Data',
             style: TextStyle(
-              color: _ink,
+              color: pal.ink,
               fontSize: _u(10),
               fontWeight: FontWeight.w700,
             ),
@@ -729,6 +753,8 @@ class _InfoRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final pal = AppPageColors.of(context);
+
     return Padding(
       padding: EdgeInsets.symmetric(vertical: _u(2.5)),
       child: Row(
@@ -736,13 +762,13 @@ class _InfoRow extends StatelessWidget {
           Expanded(
             child: Text(
               label,
-              style: TextStyle(color: _muted, fontSize: _u(8)),
+              style: TextStyle(color: pal.muted, fontSize: _u(8)),
             ),
           ),
           Text(
             value,
             style: TextStyle(
-              color: _ink,
+              color: pal.ink,
               fontSize: _u(8),
               fontWeight: FontWeight.w700,
             ),

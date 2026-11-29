@@ -15,17 +15,13 @@ import '../../shared/widgets/datawise_header.dart';
 import '../../core/constants.dart';
 import '../../core/routes.dart';
 import '../../models/models.dart';
-<<<<<<< HEAD
 import '../alerts/alert_history_page.dart';
 import '../alerts/alert_provider.dart';
-import '../auth/auth_provider.dart';
-import '../usage_breakdown/usage_breakdown_sheet.dart';
-=======
 import '../analytics/usage_analytics_page.dart';
 import '../auth/auth_provider.dart';
 import '../prediction/usage_prediction.dart';
 import '../prediction/usage_prediction_page.dart';
->>>>>>> bbb816380f93c04cd36bb5c5d118ef8870db8311
+import '../usage_breakdown/usage_breakdown_sheet.dart';
 import 'dashboard_provider.dart';
 
 /// Frame Figma berukuran ±290 lebar; skala ini menyesuaikannya ke layar ponsel.
@@ -1453,16 +1449,8 @@ class _WeeklyChart extends StatelessWidget {
               ),
             ],
           ),
-<<<<<<< HEAD
-          SizedBox(height: _u(1)),
-          Text(
-            'Rerata ${v.averageText} / hari',
-            style: TextStyle(color: pal.muted, fontSize: _u(7.5)),
-          ),
-          SizedBox(height: _u(14)),
-=======
-          SizedBox(height: _u(16)), // ruang untuk tooltip di atas batang
->>>>>>> bbb816380f93c04cd36bb5c5d118ef8870db8311
+          // Ruang di atas batang untuk tooltip hari ini agar tidak terpotong.
+          SizedBox(height: _u(16)),
           SizedBox(
             height: plotH,
             child: BarChart(

@@ -70,9 +70,6 @@ class PlannerService {
   static DateTime _dateOnly(DateTime d) => DateTime(d.year, d.month, d.day);
 }
 
-class PackageValidator {
-  /// null = valid, selain itu pesan error (urutan & teks: dokumen B bagian 11.2).
-  static String? validate(DataPackage p) {
-    throw UnimplementedError('TODO(B): PackageValidator.validate');
-  }
-}
+// Validasi paket berada di `lib/features/package/package_validator.dart`.
+// Salinan lama yang masih melempar UnimplementedError dihapus agar tidak ada
+// dua validator dengan perilaku berbeda untuk nama kelas yang sama.

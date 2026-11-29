@@ -206,9 +206,7 @@ class UsageProvider extends ChangeNotifier {
 
     try {
       opened = await _service.openInternetSettings();
-      _errorMessage = opened
-          ? null
-          : 'Pengaturan jaringan Android tidak dapat dibuka pada perangkat ini.';
+      _errorMessage = opened ? null : 'Pengaturan jaringan Android tidak dapat dibuka pada perangkat ini.';
     } catch (e) {
       _handleError(e);
     }

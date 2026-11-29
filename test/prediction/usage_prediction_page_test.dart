@@ -3,6 +3,8 @@ import 'package:datawise/features/prediction/usage_prediction_page.dart';
 import 'package:datawise/models/models.dart';
 import 'package:datawise/repositories/repositories.dart';
 import 'package:datawise/services/alert_service.dart';
+import 'package:datawise/services/app_usage_sync_service.dart';
+import 'package:datawise/services/usage/usage_classification_service.dart';
 import 'package:datawise/services/usage_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -16,7 +18,18 @@ class _Usage implements UsageService {
   Future<void> openUsageAccessSettings() async {}
 
   @override
-  Future<void> openInternetSettings() async {}
+  Future<bool> openInternetSettings() async => true;
+
+  @override
+  Future<AppUsageReading> readAppUsage(DateTime start, DateTime end) async {
+    return AppUsageReading(
+      status: UsageReadStatus.ok,
+      buckets: const [],
+      start: start,
+      end: end,
+      message: null,
+    );
+  }
 
   @override
   Future<UsageReading> readMobileUsage(DateTime start, DateTime end) async {
@@ -105,13 +118,29 @@ void main() {
     );
   }
 
-  DashboardProvider build() => DashboardProvider(
-    packages,
-    usage,
-    _Usage(),
-    _Alert(),
-    categoryRepo: categories,
-  );
+  DashboardProvider build() {
+    final monitor = _Usage();
+
+    return DashboardProvider(
+      packages,
+      usage,
+      monitor,
+      _Alert(),
+      categoryRepo: categories,
+      syncService: AppUsageSyncService(
+        monitor,
+        usage,
+        UsageClassificationService(
+          ruleRepository: InMemoryClassificationRuleRepository(
+            packages,
+            categories,
+          ),
+          categoryRepository: categories,
+          usageRepository: usage,
+        ),
+      ),
+    );
+  }
 
   setUp(() {
     packages = InMemoryPackageRepository();

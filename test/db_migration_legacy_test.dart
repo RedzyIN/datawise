@@ -177,7 +177,8 @@ void main() {
         final usage = await db.query('usage_records');
         expect(usage.single['id'], 'legacy_usage_9');
         final version = await db.rawQuery('PRAGMA user_version');
-        expect(version.single.values.first, 3);
+        // Skema terbaru: v4 = v3 + tabel `usage_schedules`.
+        expect(version.single.values.first, 4);
       } finally {
         await migrated.close();
         await databaseFactory.deleteDatabase(path);
@@ -217,7 +218,8 @@ void main() {
       expect(packages, hasLength(1));
       expect(packages.single['package_name'], 'Tetap Ada');
       final version = await db2.rawQuery('PRAGMA user_version');
-      expect(version.single.values.first, 3);
+      // Database v3 yang header versinya tertinggal ikut dinaikkan ke v4.
+      expect(version.single.values.first, 4);
       final archive = await db2.rawQuery(
         "SELECT name FROM sqlite_master WHERE type = 'table' "
         "AND name = 'legacy_data_packages'",

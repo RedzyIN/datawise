@@ -9,6 +9,7 @@ import '../package_repository.dart';
 import '../quota_category_repository.dart';
 import '../settings_repository.dart';
 import '../usage_repository.dart';
+import '../usage_schedule_repository.dart';
 import '../user_repository.dart';
 
 import 'dart:math';
@@ -1678,6 +1679,54 @@ class SqliteSettingsRepository implements SettingsRepository {
       'user_settings',
       where: 'user_id = ?',
       whereArgs: [userId],
+    );
+  }
+}
+
+class SqliteUsageScheduleRepository implements UsageScheduleRepository {
+  SqliteUsageScheduleRepository([DbHelper? helper])
+    : h = helper ?? DbHelper.instance;
+
+  final DbHelper h;
+
+  @override
+  Future<List<UsageSchedule>> getByUser(String userId) async {
+    if (userId.trim().isEmpty) return const [];
+
+    final rows = await (await h.database).query(
+      'usage_schedules',
+      where: 'user_id = ?',
+      whereArgs: [userId],
+      orderBy: 'hour, minute, created_at',
+    );
+
+    return rows.map(UsageSchedule.fromMap).toList();
+  }
+
+  @override
+  Future<void> upsert(UsageSchedule schedule) async {
+    final id = schedule.id?.trim() ?? '';
+
+    if (id.isEmpty || schedule.userId.trim().isEmpty) {
+      throw const AppException(
+        AppException.validation,
+        'Jadwal pengingat tidak valid.',
+      );
+    }
+
+    await (await h.database).insert(
+      'usage_schedules',
+      schedule.toMap(),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  @override
+  Future<void> delete(String id, String userId) async {
+    await (await h.database).delete(
+      'usage_schedules',
+      where: 'id = ? AND user_id = ?',
+      whereArgs: [id, userId],
     );
   }
 }

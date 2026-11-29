@@ -9,6 +9,7 @@ import '../../core/theme_provider.dart';
 import '../alerts/alert_history_page.dart';
 import '../alerts/alert_simulation_page.dart';
 import '../auth/auth_provider.dart';
+import '../schedule/usage_schedule_page.dart';
 import 'color_palette_page.dart';
 import 'settings_provider.dart';
 import 'widgets/internet_settings_tile.dart';
@@ -230,6 +231,27 @@ class _SettingsPageState extends State<SettingsPage> {
 
         // SLOT-C: Internet Settings Shortcut (FUT-04)
         const InternetSettingsTile(),
+
+        // Jadwal pengingat pemakaian (FUT-06) milik Anggota C.
+        ListTile(
+          leading: const Icon(Icons.alarm_outlined),
+          title: const Text('Jadwal Penggunaan'),
+          subtitle: const Text(
+            'Pengingat cek kuota pada jam tertentu tanpa memutus koneksi',
+          ),
+          trailing: const Icon(Icons.chevron_right),
+          enabled: user != null,
+          onTap: user == null
+              ? null
+              : () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const UsageSchedulePage(),
+                    ),
+                  );
+                },
+        ),
 
         // Preferensi notifikasi aplikasi (berbeda dengan izin Android).
         SwitchListTile(

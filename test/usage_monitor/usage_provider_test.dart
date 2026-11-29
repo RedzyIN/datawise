@@ -214,15 +214,18 @@ void main() {
       expect(provider.errorMessage, isNull);
     });
 
-    test('pengaturan gagal dibuka memberi pesan galat untuk SnackBar', () async {
-      fakeService.internetSettingsAvailable = false;
+    test(
+      'pengaturan gagal dibuka memberi pesan galat untuk SnackBar',
+      () async {
+        fakeService.internetSettingsAvailable = false;
 
-      final opened = await provider.openInternetSettings();
+        final opened = await provider.openInternetSettings();
 
-      expect(opened, isFalse);
-      expect(provider.errorMessage, isNotNull);
-      expect(provider.errorMessage, contains('tidak dapat dibuka'));
-    });
+        expect(opened, isFalse);
+        expect(provider.errorMessage, isNotNull);
+        expect(provider.errorMessage, contains('tidak dapat dibuka'));
+      },
+    );
   });
 
   group('UsageProvider - Manual Usage', () {
