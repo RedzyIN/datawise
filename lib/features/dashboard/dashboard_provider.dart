@@ -73,6 +73,13 @@ class DashboardProvider extends ChangeNotifier {
   DataLimitStatus dataLimit = DataLimitStatus.none;
 
   Map<DateTime, int> dailyUsage = const {};
+
+  /// Pemakaian efektif yang berasal dari catatan tersimpan di repository.
+  ///
+  /// Berbeda dari [dailyUsage], peta ini tidak memuat statistik perangkat
+  /// sementara hari ini, sehingga Analitik hanya menggambar data nyata.
+  Map<DateTime, int> storedDailyUsage = const {};
+
   String? errorMessage;
 
   int totalUsedBytes = 0;
@@ -368,12 +375,12 @@ class DashboardProvider extends ChangeNotifier {
       // Perbarui seluruh state setelah proses pemuatan selesai.
       package = active;
       records = loadedRecords;
-
-      categoryUsage = loadedCategoryUsage;
+ categoryUsage = loadedCategoryUsage;
       unclassifiedBytes = unallocated;
 
       dataLimit = loadedDataLimit;
       dailyUsage = loadedDaily;
+      storedDailyUsage = loadedDaily;
       totalUsedBytes = totalUsed;
 
       plan = plannerResult;

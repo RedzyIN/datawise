@@ -12,6 +12,7 @@ import '../../core/theme.dart';
 import '../../core/constants.dart';
 import '../../core/routes.dart';
 import '../../models/models.dart';
+import '../analytics/usage_analytics_page.dart';
 import '../auth/auth_provider.dart';
 import 'dashboard_provider.dart';
 
@@ -416,7 +417,7 @@ class _DashboardPageState extends State<DashboardPage>
           SizedBox(height: _u(9)),
           _DailyWeekly(v: v),
           SizedBox(height: _u(9)),
-          _WeeklyChart(v: v),
+          _WeeklyChart(v: v, onAnalytics: () => _openAnalytics(context, v)),
           if (v.categories.isNotEmpty) ...[
             SizedBox(height: _u(9)),
             _CategoryCard(v: v),
@@ -530,6 +531,17 @@ class _DashboardPageState extends State<DashboardPage>
         ],
       ),
     );
+  }
+
+  /// Pekan 3 (PRD 12.3): grafik tren Usage Analytics.
+  Future<void> _openAnalytics(BuildContext context, _DashView v) async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) => UsageAnalyticsPage(userId: v.packageForNav.userId),
+      ),
+    );
+    if (mounted) await _load();
   }
 
   // ------------------------------------------------------------ dialog
@@ -1239,9 +1251,10 @@ class _MetricCard extends StatelessWidget {
 }
 
 class _WeeklyChart extends StatelessWidget {
-  const _WeeklyChart({required this.v});
+  const _WeeklyChart({required this.v, required this.onAnalytics});
 
   final _DashView v;
+  final VoidCallback onAnalytics;
 
   @override
   Widget build(BuildContext context) {
@@ -1266,16 +1279,53 @@ class _WeeklyChart extends StatelessWidget {
                   ),
                 ),
               ),
+              GestureDetector(
+                onTap: onAnalytics,
+                child: Container(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: _u(7),
+                    vertical: _u(3),
+                  ),
+                  decoration: BoxDecoration(
+                    color: _mint,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        'Analitik',
+                        style: TextStyle(
+                          color: _teal,
+                          fontSize: _u(7.5),
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      Icon(
+                        Icons.chevron_right_rounded,
+                        size: _u(10),
+                        color: _teal,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+          SizedBox(height: _u(1)),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Rerata ${v.averageText} / hari',
+                  style: TextStyle(color: _muted, fontSize: _u(7.5)),
+                ),
+              ),
               Text(
                 '- - -  Target (${v.targetText})',
                 style: TextStyle(color: pal.muted, fontSize: _u(7)),
               ),
             ],
-          ),
-          SizedBox(height: _u(1)),
-          Text(
-            'Rerata ${v.averageText} / hari',
-            style: TextStyle(color: pal.muted, fontSize: _u(7.5)),
           ),
           SizedBox(height: _u(16)), // ruang untuk tooltip di atas batang
           SizedBox(
