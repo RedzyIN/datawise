@@ -165,6 +165,7 @@ class DashboardProvider extends ChangeNotifier {
     dataLimit = DataLimitStatus.none;
 
     dailyUsage = const {};
+    storedDailyUsage = const {};
     totalUsedBytes = 0;
 
     planUnavailable = false;
@@ -269,6 +270,13 @@ class DashboardProvider extends ChangeNotifier {
             (sum, record) => sum + record.totalBytes,
           ),
       };
+      // Analytics hanya menggunakan catatan historis,
+      // tidak memasukkan statistik sesi hari ini.
+      final loadedStoredDaily = Map<DateTime, int>.from(loadedDaily);
+
+      if (lastReading != null) {
+        loadedStoredDaily.remove(today);
+      }
 
       final totalUsed = loadedDaily.values.fold<int>(
         0,
@@ -375,12 +383,12 @@ class DashboardProvider extends ChangeNotifier {
       // Perbarui seluruh state setelah proses pemuatan selesai.
       package = active;
       records = loadedRecords;
- categoryUsage = loadedCategoryUsage;
+      categoryUsage = loadedCategoryUsage;
       unclassifiedBytes = unallocated;
 
       dataLimit = loadedDataLimit;
       dailyUsage = loadedDaily;
-      storedDailyUsage = loadedDaily;
+      storedDailyUsage = loadedStoredDaily;
       totalUsedBytes = totalUsed;
 
       plan = plannerResult;

@@ -1287,7 +1287,7 @@ class _WeeklyChart extends StatelessWidget {
                     vertical: _u(3),
                   ),
                   decoration: BoxDecoration(
-                    color: _mint,
+                    color: pal.mint,
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: Row(
@@ -1296,7 +1296,7 @@ class _WeeklyChart extends StatelessWidget {
                       Text(
                         'Analitik',
                         style: TextStyle(
-                          color: _teal,
+                          color: pal.primary,
                           fontSize: _u(7.5),
                           fontWeight: FontWeight.w700,
                         ),
@@ -1304,7 +1304,7 @@ class _WeeklyChart extends StatelessWidget {
                       Icon(
                         Icons.chevron_right_rounded,
                         size: _u(10),
-                        color: _teal,
+                        color: pal.primary,
                       ),
                     ],
                   ),
@@ -1318,7 +1318,7 @@ class _WeeklyChart extends StatelessWidget {
               Expanded(
                 child: Text(
                   'Rerata ${v.averageText} / hari',
-                  style: TextStyle(color: _muted, fontSize: _u(7.5)),
+                  style: TextStyle(color: pal.muted, fontSize: _u(7.5)),
                 ),
               ),
               Text(

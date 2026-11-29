@@ -110,9 +110,13 @@ void main() {
     );
   }
 
-  DashboardProvider build() =>
-      DashboardProvider(packages, categories, usage, _Usage(false), _Alert());
-
+  DashboardProvider build() => DashboardProvider(
+    packages,
+    usage,
+    _Usage(false),
+    _Alert(),
+    categoryRepo: categories,
+  );
   setUp(() {
     packages = InMemoryPackageRepository();
     categories = InMemoryQuotaCategoryRepository(packages);
