@@ -4,8 +4,12 @@
 // tinggi, padding, ukuran teks, serta posisi ikon konsisten. Ukuran mengikuti
 // skala frame Dashboard (1.2x) yang sudah menjadi acuan desain.
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../../core/theme.dart';
+import '../../features/auth/auth_provider.dart';
+import '../../features/auth/logout_confirmation.dart';
+import '../../features/profile/profile_page.dart';
 
 const double _kHeaderScale = 1.2;
 
@@ -200,7 +204,9 @@ class _HeaderAvatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
-      onTap: onTap,
+      key: const ValueKey('header-avatar'),
+      onTap: onTap ?? () => _openAvatarMenu(context),
+      behavior: HitTestBehavior.opaque,
       child: Container(
         width: _headerUnit(26),
         height: _headerUnit(26),
@@ -209,4 +215,107 @@ class _HeaderAvatar extends StatelessWidget {
       ),
     );
   }
+
+  /// Popup tepat di bawah avatar: nama, email, Lihat Profil, dan logout.
+  Future<void> _openAvatarMenu(BuildContext context) async {
+    final auth = context.read<AuthProvider>();
+    final user = auth.currentUser;
+
+    if (user == null) return;
+
+    final pal = AppPageColors.of(context);
+    final box = context.findRenderObject() as RenderBox?;
+    final overlay =
+        Overlay.of(context).context.findRenderObject() as RenderBox?;
+
+    if (box == null || overlay == null) return;
+
+    const menuWidth = 240.0;
+    final topLeft = box.localToGlobal(Offset.zero, ancestor: overlay);
+    final overlaySize = overlay.size;
+    final left = (topLeft.dx + box.size.width - menuWidth)
+        .clamp(8.0, overlaySize.width - menuWidth - 8)
+        .toDouble();
+    final top = topLeft.dy + box.size.height + 4;
+
+    final action = await showMenu<_AvatarMenuAction>(
+      context: context,
+      color: pal.surface,
+      elevation: 8,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      constraints: const BoxConstraints(minWidth: menuWidth, maxWidth: 280),
+      position: RelativeRect.fromLTRB(
+        left,
+        top,
+        overlaySize.width - left - menuWidth,
+        overlaySize.height - top,
+      ),
+      items: [
+        PopupMenuItem<_AvatarMenuAction>(
+          enabled: false,
+          height: 62,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                user.effectiveDisplayName,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: pal.ink,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 14,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                user.email ?? 'Email belum tersedia',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: pal.muted, fontSize: 12),
+              ),
+            ],
+          ),
+        ),
+        PopupMenuItem<_AvatarMenuAction>(
+          value: _AvatarMenuAction.viewProfile,
+          height: 44,
+          child: Text(
+            'Lihat Profil',
+            style: TextStyle(color: pal.ink, fontSize: 13.5),
+          ),
+        ),
+        const PopupMenuDivider(),
+        PopupMenuItem<_AvatarMenuAction>(
+          value: _AvatarMenuAction.logout,
+          height: 44,
+          child: Text(
+            'Keluar dari Akun',
+            style: TextStyle(
+              color: pal.danger,
+              fontSize: 13.5,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      ],
+    );
+
+    if (!context.mounted) return;
+
+    switch (action) {
+      case _AvatarMenuAction.viewProfile:
+        await Navigator.push(
+          context,
+          MaterialPageRoute<void>(builder: (_) => const ProfilePage()),
+        );
+      case _AvatarMenuAction.logout:
+        await showLogoutConfirmation(context, auth);
+      case null:
+        break;
+    }
+  }
 }
+
+enum _AvatarMenuAction { viewProfile, logout }

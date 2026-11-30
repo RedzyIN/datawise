@@ -140,7 +140,8 @@ void main() {
     await pumpPage(tester);
 
     expect(find.text('mawan@example.com'), findsOneWidget);
-    expect(find.textContaining('UID: u1'), findsOneWidget);
+    expect(find.text('Mawan'), findsOneWidget);
+    expect(find.textContaining('UID'), findsNothing);
 
     expect(find.text('Dark Mode'), findsOneWidget);
     expect(find.text('Palet Warna'), findsOneWidget);
