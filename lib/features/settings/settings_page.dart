@@ -5,10 +5,12 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/constants.dart';
+import '../../core/theme.dart';
 import '../../core/theme_provider.dart';
 import '../alerts/alert_history_page.dart';
 import '../alerts/alert_simulation_page.dart';
 import '../auth/auth_provider.dart';
+import '../auth/logout_confirmation.dart';
 import '../schedule/usage_schedule_page.dart';
 import 'color_palette_page.dart';
 import 'settings_provider.dart';
@@ -41,42 +43,6 @@ class _SettingsPageState extends State<SettingsPage> {
     });
   }
 
-  Future<void> _confirmLogout(BuildContext context, AuthProvider auth) async {
-    final result = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          title: const Text('Keluar dari akun?'),
-          content: const Text(
-            'Apakah kamu yakin ingin keluar dari akun DATAWISE?',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
-              child: const Text('Batal'),
-            ),
-            ElevatedButton(
-              onPressed: () => Navigator.pop(dialogContext, true),
-              child: const Text('Keluar'),
-            ),
-          ],
-        );
-      },
-    );
-
-    if (result != true || !context.mounted) return;
-
-    // Logout hanya mengakhiri sesi Firebase. Data SQLite milik akun tetap utuh.
-    await auth.logout();
-
-    if (!context.mounted) return;
-
-    if (auth.errorMessage != null) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(auth.errorMessage!)));
-    }
-  }
-
   Future<void> _exportData(
     BuildContext context,
     SettingsProvider settings,
@@ -97,6 +63,7 @@ class _SettingsPageState extends State<SettingsPage> {
     final auth = context.watch<AuthProvider>();
     final settings = context.watch<SettingsProvider>();
     final user = auth.currentUser;
+    final pal = AppPageColors.of(context);
 
     _syncPreferences(user?.uid);
 
@@ -112,35 +79,83 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
         ),
 
-        ListTile(
-          leading: const CircleAvatar(
-            radius: 26,
-            child: Icon(Icons.person, size: 30),
-          ),
-          title: Text(
-            user?.email ?? 'Tidak ada akun',
-            style: const TextStyle(fontWeight: FontWeight.w600),
-          ),
-          subtitle: user == null
-              ? const Text('Belum ada pengguna yang login')
-              : SelectableText('UID: ${user.uid}'),
-        ),
-
-        // Tombol keluar
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: ElevatedButton.icon(
-            onPressed: auth.isLoading || user == null
-                ? null
-                : () => _confirmLogout(context, auth),
-            icon: auth.isLoading
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.logout),
-            label: Text(auth.isLoading ? 'Memproses...' : 'Keluar dari Akun'),
+          child: Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: pal.surface,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: pal.line),
+              boxShadow: pal.isDark
+                  ? null
+                  : const [
+                      BoxShadow(
+                        color: Color(0x0F00695C),
+                        blurRadius: 14,
+                        offset: Offset(0, 4),
+                      ),
+                    ],
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    CircleAvatar(
+                      radius: 22,
+                      backgroundColor: pal.mint,
+                      child: Icon(Icons.person, color: pal.primary),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            user?.effectiveDisplayName ?? 'Tidak ada akun',
+                            style: TextStyle(
+                              color: pal.ink,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 15,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            user?.email ?? 'Belum ada pengguna yang login',
+                            style: TextStyle(color: pal.muted, fontSize: 12.5),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: auth.isLoading || user == null
+                        ? null
+                        : () => showLogoutConfirmation(context, auth),
+                    icon: auth.isLoading
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : Icon(Icons.logout, color: pal.danger, size: 20),
+                    label: Text(
+                      auth.isLoading ? 'Memproses...' : 'Keluar dari Akun',
+                      style: TextStyle(
+                        color: pal.danger,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
 

@@ -78,6 +78,50 @@ class _FakeAuthService implements AuthService {
     _changes.add(null);
   }
 
+  @override
+  Future<AppUser> updateDisplayName(String displayName) async {
+    final user = _current!;
+    final updated = AppUser(
+      uid: user.uid,
+      displayName: displayName,
+      email: user.email,
+      phoneNumber: user.phoneNumber,
+    );
+    _current = updated;
+    return updated;
+  }
+
+  @override
+  Future<void> requestEmailChange(String newEmail) async {}
+
+  @override
+  Future<void> updatePassword(String newPassword) async {}
+
+  @override
+  Future<void> reauthenticate(String password) async {}
+
+  @override
+  Future<String> sendPhoneVerificationCode(String phoneNumber) async {
+    throw const AppException(
+      AppException.authError,
+      'Phone Auth belum dikonfigurasi pada test.',
+    );
+  }
+
+  @override
+  Future<AppUser> confirmPhoneVerificationCode(
+    String verificationId,
+    String code,
+  ) async {
+    throw const AppException(
+      AppException.authError,
+      'Phone Auth belum dikonfigurasi pada test.',
+    );
+  }
+
+  @override
+  Future<AppUser?> reloadCurrentUser() async => _current;
+
   Future<void> close() => _changes.close();
 }
 

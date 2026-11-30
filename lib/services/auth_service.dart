@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 
@@ -29,10 +31,28 @@ AppException mapFirebaseAuthException(FirebaseAuthException e) {
       );
 
     case 'email-already-in-use':
-    case 'credential-already-in-use':
       return const AppException(
         AppException.authError,
         'Email sudah terdaftar. Silakan masuk.',
+      );
+
+    case 'credential-already-in-use':
+      return const AppException(
+        AppException.authError,
+        'Nomor atau kredensial ini sudah dipakai akun lain.',
+      );
+
+    case 'provider-already-linked':
+      return const AppException(
+        AppException.authError,
+        'Akun ini sudah memiliki nomor telepon terverifikasi.',
+      );
+
+    case 'invalid-verification-code':
+    case 'invalid-verification-id':
+      return const AppException(
+        AppException.validation,
+        'Kode verifikasi tidak valid atau sudah kedaluwarsa.',
       );
 
     case 'weak-password':
@@ -93,8 +113,8 @@ AppException mapFirebaseAuthException(FirebaseAuthException e) {
 
     case 'requires-recent-login':
       return const AppException(
-        AppException.authError,
-        'Sesi sudah terlalu lama. Silakan masuk ulang.',
+        AppException.requiresRecentLogin,
+        'Sesi sudah terlalu lama. Masukkan password akun untuk melanjutkan.',
       );
 
     default:
@@ -115,6 +135,31 @@ abstract class AuthService {
   });
   Future<AppUser> login(String email, String password);
   Future<void> logout();
+
+  /// Memperbarui nama tampilan Firebase.
+  Future<AppUser> updateDisplayName(String displayName);
+
+  /// Mengirim tautan verifikasi ke email baru. Email Firebase belum berubah
+  /// sampai pengguna menekan tautan tersebut.
+  Future<void> requestEmailChange(String newEmail);
+
+  /// Memperbarui password akun yang sedang login.
+  Future<void> updatePassword(String newPassword);
+
+  /// Autentikasi ulang memakai password akun (tidak disimpan di mana pun).
+  Future<void> reauthenticate(String password);
+
+  /// Mengirim kode OTP ke nomor telepon; mengembalikan verificationId.
+  Future<String> sendPhoneVerificationCode(String phoneNumber);
+
+  /// Menyelesaikan verifikasi nomor dan menautkannya ke akun.
+  Future<AppUser> confirmPhoneVerificationCode(
+    String verificationId,
+    String code,
+  );
+
+  /// Membaca ulang data pengguna dari Firebase (mis. status verifikasi email).
+  Future<AppUser?> reloadCurrentUser();
 }
 
 class FirebaseAuthService implements AuthService {
@@ -132,7 +177,19 @@ class FirebaseAuthService implements AuthService {
       uid: user.uid,
       displayName: user.displayName,
       email: user.email,
+      phoneNumber: user.phoneNumber,
     );
+  }
+
+  User _requireUser() {
+    final user = _auth.currentUser;
+    if (user == null) {
+      throw const AppException(
+        AppException.authError,
+        'Sesi login tidak ditemukan. Silakan masuk ulang.',
+      );
+    }
+    return user;
   }
 
   @override
@@ -183,6 +240,7 @@ class FirebaseAuthService implements AuthService {
             ? name
             : created.displayName,
         email: created.email,
+        phoneNumber: created.phoneNumber,
       );
     } on FirebaseAuthException catch (e, stack) {
       logAuthFailure('register', e, stack);
@@ -222,5 +280,213 @@ class FirebaseAuthService implements AuthService {
       logAuthFailure('logout', e, stack);
       throw mapFirebaseAuthException(e);
     }
+  }
+
+  @override
+  Future<AppUser> updateDisplayName(String displayName) async {
+    final user = _requireUser();
+    final name = displayName.trim();
+
+    if (name.isEmpty) {
+      throw const AppException(
+        AppException.validation,
+        'Nama akun tidak boleh kosong.',
+      );
+    }
+
+    try {
+      await user.updateDisplayName(name);
+      await user.reload();
+
+      final updated = _toAppUser(_auth.currentUser ?? user);
+      if (updated == null) {
+        throw const AppException(
+          AppException.authError,
+          'Profil Firebase tidak ditemukan.',
+        );
+      }
+      return updated;
+    } on FirebaseAuthException catch (e, stack) {
+      logAuthFailure('updateDisplayName', e, stack);
+      throw mapFirebaseAuthException(e);
+    }
+  }
+
+  @override
+  Future<void> requestEmailChange(String newEmail) async {
+    final user = _requireUser();
+    final email = newEmail.trim().toLowerCase();
+
+    if (email.isEmpty || !email.contains('@')) {
+      throw const AppException(
+        AppException.validation,
+        'Format email tidak valid.',
+      );
+    }
+    if (email == user.email?.toLowerCase()) {
+      throw const AppException(
+        AppException.validation,
+        'Email baru sama dengan email saat ini.',
+      );
+    }
+
+    try {
+      // verifyBeforeUpdateEmail: email baru baru aktif setelah pengguna
+      // menekan tautan verifikasi yang dikirim Firebase.
+      await user.verifyBeforeUpdateEmail(email);
+    } on FirebaseAuthException catch (e, stack) {
+      logAuthFailure('requestEmailChange', e, stack);
+      throw mapFirebaseAuthException(e);
+    }
+  }
+
+  @override
+  Future<void> updatePassword(String newPassword) async {
+    final user = _requireUser();
+
+    try {
+      await user.updatePassword(newPassword);
+    } on FirebaseAuthException catch (e, stack) {
+      logAuthFailure('updatePassword', e, stack);
+      throw mapFirebaseAuthException(e);
+    }
+  }
+
+  @override
+  Future<void> reauthenticate(String password) async {
+    final user = _requireUser();
+    final email = user.email;
+
+    if (email == null || email.isEmpty) {
+      throw const AppException(
+        AppException.authError,
+        'Akun ini tidak memakai login email/password.',
+      );
+    }
+
+    try {
+      final credential = EmailAuthProvider.credential(
+        email: email,
+        password: password,
+      );
+      await user.reauthenticateWithCredential(credential);
+    } on FirebaseAuthException catch (e, stack) {
+      logAuthFailure('reauthenticate', e, stack);
+      throw mapFirebaseAuthException(e);
+    }
+  }
+
+  @override
+  Future<String> sendPhoneVerificationCode(String phoneNumber) async {
+    _requireUser();
+
+    final phone = phoneNumber.trim();
+    if (!phone.startsWith('+') || phone.length < 8) {
+      throw const AppException(
+        AppException.validation,
+        'Gunakan format internasional, contoh +628123456789.',
+      );
+    }
+
+    final completer = Completer<String>();
+
+    try {
+      await _auth.verifyPhoneNumber(
+        phoneNumber: phone,
+        timeout: const Duration(seconds: 60),
+        verificationCompleted: (_) {
+          // Verifikasi otomatis hanya berlaku pada perangkat tertentu; alur
+          // utama tetap memakai kode OTP yang diketik pengguna.
+        },
+        verificationFailed: (e) {
+          if (!completer.isCompleted) {
+            completer.completeError(mapFirebaseAuthException(e));
+          }
+        },
+        codeSent: (verificationId, _) {
+          if (!completer.isCompleted) completer.complete(verificationId);
+        },
+        codeAutoRetrievalTimeout: (_) {
+          if (!completer.isCompleted) {
+            completer.completeError(
+              const AppException(
+                AppException.authError,
+                'Waktu pengambilan kode habis. Kirim ulang kode.',
+              ),
+            );
+          }
+        },
+      );
+    } on FirebaseAuthException catch (e, stack) {
+      logAuthFailure('sendPhoneVerificationCode', e, stack);
+      throw mapFirebaseAuthException(e);
+    } on AppException {
+      rethrow;
+    } catch (error, stack) {
+      logAuthFailure('sendPhoneVerificationCode', error, stack);
+      throw const AppException(
+        AppException.authError,
+        'Verifikasi nomor telepon belum dapat dijalankan di perangkat ini. '
+        'Pastikan Phone Authentication aktif di Firebase Console.',
+      );
+    }
+
+    return completer.future;
+  }
+
+  @override
+  Future<AppUser> confirmPhoneVerificationCode(
+    String verificationId,
+    String code,
+  ) async {
+    final user = _requireUser();
+    final smsCode = code.trim();
+
+    if (smsCode.isEmpty) {
+      throw const AppException(
+        AppException.validation,
+        'Kode verifikasi wajib diisi.',
+      );
+    }
+
+    try {
+      final credential = PhoneAuthProvider.credential(
+        verificationId: verificationId,
+        smsCode: smsCode,
+      );
+
+      // linkWithCredential menautkan nomor ke akun yang sudah login tanpa
+      // mengubah UID pengguna.
+      final result = await user.linkWithCredential(credential);
+      final linked = result.user ?? _auth.currentUser ?? user;
+      await linked.reload();
+
+      final updated = _toAppUser(linked);
+      if (updated == null) {
+        throw const AppException(
+          AppException.authError,
+          'Nomor terverifikasi, tetapi profil tidak dapat dibaca.',
+        );
+      }
+      return updated;
+    } on FirebaseAuthException catch (e, stack) {
+      logAuthFailure('confirmPhoneVerificationCode', e, stack);
+      throw mapFirebaseAuthException(e);
+    }
+  }
+
+  @override
+  Future<AppUser?> reloadCurrentUser() async {
+    final user = _auth.currentUser;
+    if (user == null) return null;
+
+    try {
+      await user.reload();
+    } on FirebaseAuthException catch (e, stack) {
+      logAuthFailure('reloadCurrentUser', e, stack);
+      throw mapFirebaseAuthException(e);
+    }
+
+    return _toAppUser(_auth.currentUser);
   }
 }

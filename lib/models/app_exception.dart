@@ -11,6 +11,10 @@ class AppException implements Exception {
   static const authError = 'auth_error';
   static const unknown = 'unknown';
 
+  /// Firebase meminta autentikasi ulang sebelum operasi sensitif
+  /// (ubah email/password) dijalankan.
+  static const requiresRecentLogin = 'requires-recent-login';
+
   @override
   String toString() => 'AppException($code): $message';
 }

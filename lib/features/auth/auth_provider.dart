@@ -40,11 +40,16 @@ class AuthProvider extends ChangeNotifier {
   AppUser? _currentUser;
   bool _isLoading = false;
   String? _errorMessage;
+  String? _errorCode;
 
   AuthStatus get status => _status;
   AppUser? get currentUser => _currentUser;
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
+
+  /// True bila Firebase menolak operasi sensitif dan meminta login ulang.
+  bool get requiresRecentLogin =>
+      _errorCode == AppException.requiresRecentLogin;
 
   /// Menyimpan profil ke SQLite lalu melengkapi nama dari SQLite bila
   /// Firebase belum mengembalikan nama.
@@ -72,7 +77,12 @@ class AuthProvider extends ChangeNotifier {
       final storedName = stored?.displayName;
       if (storedName == null || storedName.trim().isEmpty) return user;
 
-      return AppUser(uid: user.uid, displayName: storedName, email: user.email);
+      return AppUser(
+        uid: user.uid,
+        displayName: storedName,
+        email: user.email,
+        phoneNumber: user.phoneNumber,
+      );
     } catch (error, stack) {
       logAuthFailure('profile.getById(${user.uid})', error, stack);
       return user;
@@ -120,9 +130,103 @@ class AuthProvider extends ChangeNotifier {
   }
 
   void clearError() {
-    if (_errorMessage == null) return;
+    if (_errorMessage == null && _errorCode == null) return;
     _errorMessage = null;
+    _errorCode = null;
     notifyListeners();
+  }
+
+  /// Memperbarui nama tampilan di Firebase lalu menyinkronkan `currentUser`
+  /// dan profil SQLite sehingga popup avatar dan halaman Profil langsung
+  /// menampilkan nama baru.
+  Future<bool> updateDisplayName(String name) {
+    return _run(() async {
+      final updated = await _service.updateDisplayName(name);
+      _setUser(await _syncProfile(updated));
+    });
+  }
+
+  /// Meminta perubahan email. Email di `currentUser` sengaja tidak diubah:
+  /// Firebase baru menggantinya setelah tautan verifikasi ditekan pengguna.
+  Future<bool> requestEmailChange(String email) {
+    return _run(() => _service.requestEmailChange(email));
+  }
+
+  /// Mengubah password. Bila [currentPassword] diberikan, sesi diautentikasi
+  /// ulang lebih dulu untuk memenuhi `requires-recent-login`.
+  Future<bool> changePassword(String newPassword, {String? currentPassword}) {
+    return _run(() async {
+      final password = currentPassword?.trim();
+      if (password != null && password.isNotEmpty) {
+        await _service.reauthenticate(password);
+      }
+      await _service.updatePassword(newPassword);
+    });
+  }
+
+  /// Mengirim kode OTP ke nomor telepon. Mengembalikan verificationId, atau
+  /// null bila gagal (pesan error tersedia di [errorMessage]).
+  Future<String?> sendPhoneVerificationCode(String phoneNumber) async {
+    _isLoading = true;
+    _errorMessage = null;
+    _errorCode = null;
+    notifyListeners();
+
+    try {
+      return await _service.sendPhoneVerificationCode(phoneNumber);
+    } on AppException catch (e) {
+      _errorMessage = e.message;
+      _errorCode = e.code;
+      return null;
+    } on FirebaseAuthException catch (e, stack) {
+      logAuthFailure('sendPhoneVerificationCode', e, stack);
+      final mapped = mapFirebaseAuthException(e);
+      _errorMessage = mapped.message;
+      _errorCode = mapped.code;
+      return null;
+    } catch (error, stack) {
+      logAuthFailure('sendPhoneVerificationCode', error, stack);
+      _errorMessage = _unknownErrorMessage;
+      return null;
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  /// Menyelesaikan verifikasi nomor. `currentUser` hanya diperbarui setelah
+  /// Firebase mengonfirmasi kode OTP benar.
+  Future<bool> confirmPhoneVerificationCode(
+    String verificationId,
+    String code,
+  ) {
+    return _run(() async {
+      final updated = await _service.confirmPhoneVerificationCode(
+        verificationId,
+        code,
+      );
+      _setUser(await _syncProfile(updated));
+    });
+  }
+
+  /// Autentikasi ulang memakai password saat ini. Password tidak disimpan.
+  Future<bool> reauthenticate(String password) {
+    return _run(() => _service.reauthenticate(password));
+  }
+
+  /// Membaca ulang profil dari Firebase (mis. setelah verifikasi email).
+  Future<void> reloadProfile() async {
+    try {
+      final user = await _service.reloadCurrentUser();
+      _setUser(user == null ? null : await _syncProfile(user));
+    } on AppException catch (e) {
+      _errorMessage = e.message;
+      _errorCode = e.code;
+    } catch (error, stack) {
+      logAuthFailure('reloadProfile', error, stack);
+    } finally {
+      notifyListeners();
+    }
   }
 
   Future<void> _handleAuthStateChange(AppUser? user) async {
@@ -146,6 +250,7 @@ class AuthProvider extends ChangeNotifier {
   Future<bool> _run(Future<void> Function() action) async {
     _isLoading = true;
     _errorMessage = null;
+    _errorCode = null;
     notifyListeners();
 
     try {
@@ -153,12 +258,15 @@ class AuthProvider extends ChangeNotifier {
       return true;
     } on AppException catch (e) {
       _errorMessage = e.message;
+      _errorCode = e.code;
       debugPrint('[DATAWISE auth] gagal (${e.code}): ${e.message}');
       return false;
     } on FirebaseAuthException catch (e, stack) {
       // Jaring pengaman bila ada layanan yang belum memetakan error Firebase.
       logAuthFailure('unhandled FirebaseAuthException', e, stack);
-      _errorMessage = mapFirebaseAuthException(e).message;
+      final mapped = mapFirebaseAuthException(e);
+      _errorMessage = mapped.message;
+      _errorCode = mapped.code;
       return false;
     } catch (error, stack) {
       logAuthFailure('unexpected', error, stack);
