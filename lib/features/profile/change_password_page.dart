@@ -101,6 +101,7 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
               child: Column(
                 children: [
                   AuthTextField(
+                    themeAware: true,
                     label: 'Password Baru',
                     hint: 'Minimal 6 karakter (huruf & angka)',
                     icon: Icons.lock_outline,
@@ -113,6 +114,7 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
                   ),
                   const SizedBox(height: 16),
                   AuthTextField(
+                    themeAware: true,
                     label: 'Konfirmasi Password Baru',
                     hint: 'Ulangi password baru',
                     icon: Icons.verified_user_outlined,

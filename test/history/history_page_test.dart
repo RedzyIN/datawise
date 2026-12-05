@@ -95,7 +95,7 @@ void main() {
         userId: 'u1',
         name: 'Paket Aktif',
         status: PackageStatus.active,
-        endDate: DateTime(2026, 12, 31),
+        endDate: dateOnly(DateTime.now().add(const Duration(days: 30))),
       ),
     );
     await packages.add(
@@ -138,7 +138,7 @@ void main() {
         userId: 'u1',
         name: 'Paket Aktif',
         status: PackageStatus.active,
-        endDate: DateTime(2026, 12, 31),
+        endDate: dateOnly(DateTime.now().add(const Duration(days: 30))),
       ),
     );
 
@@ -189,7 +189,7 @@ void main() {
         userId: 'u1',
         name: 'Paket Nonaktif',
         status: PackageStatus.inactive,
-        endDate: DateTime(2026, 12, 15),
+        endDate: dateOnly(DateTime.now().add(const Duration(days: 30))),
       ),
     );
 

@@ -11,6 +11,7 @@ import '../../features/auth/auth_provider.dart';
 import '../../features/package/package_provider.dart';
 import '../../models/data_package.dart';
 import '../../models/enums.dart';
+import '../../models/package_lifecycle.dart';
 
 class HistoryPage extends StatefulWidget {
   const HistoryPage({super.key});
@@ -118,44 +119,29 @@ class _HistoryPageState extends State<HistoryPage> {
     return '$formattedSize ${units[unitIndex]}';
   }
 
-  String _getStatusLabel(PackageStatus status) {
-    switch (status) {
-      case PackageStatus.inactive:
-        return 'Belum Aktif';
-      case PackageStatus.expired:
-        return 'Kedaluwarsa';
-      case PackageStatus.archived:
-        return 'Diarsipkan';
-      case PackageStatus.active:
-        return 'Aktif';
-    }
-  }
+  /// Status riwayat memakai sumber logika yang sama dengan badge paket.
+  PackageLifecycle _lifecycleOf(DataPackage package) => resolvePackageLifecycle(
+    package,
+    usedBytes: context.read<PackageProvider>().usedBytesFor(package.id),
+  );
 
-  Color _getStatusColor(PackageStatus status) {
-    switch (status) {
-      case PackageStatus.inactive:
-        return pal.primary;
-      case PackageStatus.expired:
-        return pal.danger;
-      case PackageStatus.archived:
-        return pal.muted;
-      case PackageStatus.active:
-        return pal.primaryDeep;
-    }
-  }
+  String _getStatusLabel(PackageLifecycle lifecycle) => lifecycle.label;
 
-  Color _getStatusBackground(PackageStatus status) {
-    switch (status) {
-      case PackageStatus.inactive:
-        return pal.mint;
-      case PackageStatus.expired:
-        return pal.dangerBg;
-      case PackageStatus.archived:
-        return pal.surfaceAlt;
-      case PackageStatus.active:
-        return pal.line;
-    }
-  }
+  Color _getStatusColor(PackageLifecycle lifecycle) => switch (lifecycle) {
+    PackageLifecycle.expired => pal.danger,
+    PackageLifecycle.archived => pal.muted,
+    PackageLifecycle.quotaExhausted => pal.warningInk,
+    PackageLifecycle.active => pal.primaryDeep,
+    PackageLifecycle.notStarted || PackageLifecycle.inactive => pal.primary,
+  };
+
+  Color _getStatusBackground(PackageLifecycle lifecycle) => switch (lifecycle) {
+    PackageLifecycle.expired => pal.dangerBg,
+    PackageLifecycle.archived => pal.surfaceAlt,
+    PackageLifecycle.quotaExhausted => pal.noticeBg,
+    PackageLifecycle.active => pal.line,
+    PackageLifecycle.notStarted || PackageLifecycle.inactive => pal.mint,
+  };
 
   Future<void> _refreshHistory(String uid) async {
     final packages = context.read<PackageProvider>();
@@ -361,6 +347,8 @@ class _HistoryPageState extends State<HistoryPage> {
   }
 
   Widget _buildPackageCard(DataPackage package) {
+    final lifecycle = _lifecycleOf(package);
+
     return InkWell(
       onTap: () {
         Navigator.push(
@@ -428,15 +416,15 @@ class _HistoryPageState extends State<HistoryPage> {
                     vertical: 5,
                   ),
                   decoration: BoxDecoration(
-                    color: _getStatusBackground(package.status),
+                    color: _getStatusBackground(lifecycle),
                     borderRadius: BorderRadius.circular(16),
                   ),
                   child: Text(
-                    _getStatusLabel(package.status),
+                    _getStatusLabel(lifecycle),
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w600,
-                      color: _getStatusColor(package.status),
+                      color: _getStatusColor(lifecycle),
                     ),
                   ),
                 ),

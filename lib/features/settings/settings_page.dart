@@ -11,6 +11,7 @@ import '../alerts/alert_history_page.dart';
 import '../alerts/alert_simulation_page.dart';
 import '../auth/auth_provider.dart';
 import '../auth/logout_confirmation.dart';
+import '../profile/profile_page.dart';
 import '../schedule/usage_schedule_page.dart';
 import 'color_palette_page.dart';
 import 'settings_provider.dart';
@@ -132,6 +133,33 @@ class _SettingsPageState extends State<SettingsPage> {
                   ],
                 ),
                 const SizedBox(height: 6),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: user == null
+                        ? null
+                        : () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute<void>(
+                                builder: (_) => const ProfilePage(),
+                              ),
+                            );
+                          },
+                    icon: Icon(
+                      Icons.badge_outlined,
+                      color: pal.primary,
+                      size: 20,
+                    ),
+                    label: Text(
+                      'Lihat Profil',
+                      style: TextStyle(
+                        color: pal.primary,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ),
                 Align(
                   alignment: Alignment.centerLeft,
                   child: TextButton.icon(

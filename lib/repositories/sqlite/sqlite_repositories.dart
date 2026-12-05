@@ -1,5 +1,6 @@
 import 'package:sqflite/sqflite.dart';
 
+import '../../core/clock.dart';
 import '../../core/db_helper.dart';
 import '../../models/models.dart';
 import '../alert_repository.dart';
@@ -177,9 +178,14 @@ Future<String> _upsertUsageRecord(
 }
 
 class SqlitePackageRepository implements PackageRepository {
-  SqlitePackageRepository([DbHelper? helper]) : h = helper ?? DbHelper.instance;
+  SqlitePackageRepository([DbHelper? helper, Clock? clock])
+    : h = helper ?? DbHelper.instance,
+      _clock = clock ?? DateTime.now;
 
   final DbHelper h;
+
+  /// Jam untuk validasi masa aktif dan [markExpired].
+  final Clock _clock;
 
   static DateTime _dateOnly(DateTime d) => DateTime(d.year, d.month, d.day);
 
@@ -189,7 +195,7 @@ class SqlitePackageRepository implements PackageRepository {
         package.advertisedTotalQuotaBytes <= 0 ||
         package.endDate.isBefore(package.startDate) ||
         (package.status == PackageStatus.active &&
-            _dateOnly(package.endDate).isBefore(_dateOnly(DateTime.now())))) {
+            _dateOnly(package.endDate).isBefore(_dateOnly(_clock())))) {
       throw const AppException(
         AppException.validation,
         'Data paket tidak valid atau masa aktif paket sudah berakhir.',
@@ -590,7 +596,7 @@ class SqlitePackageRepository implements PackageRepository {
 
       if (package.status == PackageStatus.archived ||
           package.status == PackageStatus.expired ||
-          _dateOnly(package.endDate).isBefore(_dateOnly(DateTime.now()))) {
+          _dateOnly(package.endDate).isBefore(_dateOnly(_clock()))) {
         throw const AppException(
           AppException.validation,
           'Paket yang kedaluwarsa atau diarsipkan tidak dapat diaktifkan.',
@@ -620,7 +626,7 @@ class SqlitePackageRepository implements PackageRepository {
       'data_packages',
       {'status': 'EXPIRED', 'updated_at': timeToIso(DateTime.now())},
       where: "user_id = ? AND status IN ('ACTIVE','INACTIVE') AND end_date < ?",
-      whereArgs: [userId, dateToDb(_dateOnly(DateTime.now()))],
+      whereArgs: [userId, dateToDb(_dateOnly(_clock()))],
     );
   }
 }

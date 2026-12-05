@@ -1,3 +1,4 @@
+import '../../core/clock.dart';
 import '../../models/models.dart';
 import '../alert_repository.dart';
 import '../classification_rule_repository.dart';
@@ -38,6 +39,11 @@ class InMemoryUserRepository implements UserRepository {
 }
 
 class InMemoryPackageRepository implements PackageRepository {
+  InMemoryPackageRepository({Clock? clock}) : _clock = clock ?? DateTime.now;
+
+  /// Jam untuk validasi masa aktif dan [markExpired].
+  final Clock _clock;
+
   final Map<String, DataPackage> _items = {};
   final Map<String, int> initialUsage = {};
   final List<void Function(String)> _deleteListeners = [];
@@ -110,7 +116,7 @@ class InMemoryPackageRepository implements PackageRepository {
         package.advertisedTotalQuotaBytes <= 0 ||
         package.endDate.isBefore(package.startDate) ||
         (package.status == PackageStatus.active &&
-            _dateOnly(package.endDate).isBefore(_dateOnly(DateTime.now())))) {
+            _dateOnly(package.endDate).isBefore(_dateOnly(_clock())))) {
       throw const AppException(
         AppException.validation,
         'Data paket tidak valid atau masa aktif paket sudah berakhir.',
@@ -322,7 +328,7 @@ class InMemoryPackageRepository implements PackageRepository {
 
     if (package.status == PackageStatus.expired ||
         package.status == PackageStatus.archived ||
-        _dateOnly(package.endDate).isBefore(_dateOnly(DateTime.now()))) {
+        _dateOnly(package.endDate).isBefore(_dateOnly(_clock()))) {
       throw const AppException(
         AppException.validation,
         'Paket yang sudah kedaluwarsa atau diarsipkan tidak dapat diaktifkan.',
@@ -344,7 +350,7 @@ class InMemoryPackageRepository implements PackageRepository {
 
   @override
   Future<int> markExpired(String userId) async {
-    final today = _dateOnly(DateTime.now());
+    final today = _dateOnly(_clock());
     var count = 0;
 
     for (final entry in _items.entries.toList()) {

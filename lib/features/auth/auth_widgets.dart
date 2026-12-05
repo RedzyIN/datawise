@@ -1,6 +1,8 @@
 // PEMILIK: Anggota A. Komponen UI yang dipakai Login dan Register.
 import 'package:flutter/material.dart';
 
+import '../../core/theme.dart';
+
 class AuthColors {
   AuthColors._();
 
@@ -151,6 +153,7 @@ class AuthTextField extends StatefulWidget {
     this.trailingLabel,
     this.onChanged,
     this.onSubmitted,
+    this.themeAware = false,
   });
 
   final String label;
@@ -171,6 +174,11 @@ class AuthTextField extends StatefulWidget {
   final ValueChanged<String>? onChanged;
   final ValueChanged<String>? onSubmitted;
 
+  /// Bila true, warna field mengikuti tema aktif (AppPageColors) alih-alih
+  /// palet tetap halaman Login/Register. Dipakai halaman Edit Akun dan Ganti
+  /// Password agar tetap konsisten pada Light, Dark, dan palet kustom.
+  final bool themeAware;
+
   @override
   State<AuthTextField> createState() => _AuthTextFieldState();
 }
@@ -188,6 +196,18 @@ class _AuthTextFieldState extends State<AuthTextField> {
   @override
   Widget build(BuildContext context) {
     final errorColor = Theme.of(context).colorScheme.error;
+    final page = AppPageColors.of(context);
+    final useTheme = widget.themeAware;
+
+    final labelColor = useTheme ? page.ink : AuthColors.textDark;
+    final valueColor = useTheme ? page.ink : AuthColors.textDark;
+    final hintColor = useTheme ? page.muted : AuthColors.hint;
+    final iconColor = useTheme ? page.muted : AuthColors.icon;
+    final fillColor = useTheme ? page.surfaceAlt : AuthColors.field;
+    final enabledBorderColor = useTheme
+        ? page.line
+        : AuthColors.fieldBorder.withValues(alpha: 0);
+    final focusedColor = useTheme ? page.primary : AuthColors.primary;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -197,9 +217,9 @@ class _AuthTextFieldState extends State<AuthTextField> {
           children: [
             Text(
               widget.label,
-              style: const TextStyle(
+              style: TextStyle(
                 fontWeight: FontWeight.w700,
-                color: AuthColors.textDark,
+                color: labelColor,
                 fontSize: 15,
               ),
             ),
@@ -219,19 +239,20 @@ class _AuthTextFieldState extends State<AuthTextField> {
           maxLength: null,
           onChanged: widget.onChanged,
           onFieldSubmitted: widget.onSubmitted,
-          style: const TextStyle(color: AuthColors.textDark, fontSize: 16),
+          style: TextStyle(color: valueColor, fontSize: 16),
           decoration: InputDecoration(
             hintText: widget.hint,
             helperText: widget.helper,
             helperMaxLines: 2,
-            hintStyle: const TextStyle(color: AuthColors.hint),
+            hintStyle: TextStyle(color: hintColor),
+            helperStyle: TextStyle(color: hintColor),
             filled: true,
-            fillColor: AuthColors.field,
+            fillColor: fillColor,
             contentPadding: const EdgeInsets.symmetric(
               horizontal: 16,
               vertical: 18,
             ),
-            prefixIcon: Icon(widget.icon, color: AuthColors.icon),
+            prefixIcon: Icon(widget.icon, color: iconColor),
             suffixIcon: widget.isPassword
                 ? IconButton(
                     tooltip: _hidden
@@ -241,14 +262,14 @@ class _AuthTextFieldState extends State<AuthTextField> {
                       _hidden
                           ? Icons.visibility_off_outlined
                           : Icons.visibility_outlined,
-                      color: AuthColors.icon,
+                      color: iconColor,
                     ),
                     onPressed: () => setState(() => _hidden = !_hidden),
                   )
                 : null,
             border: _border(Colors.transparent),
-            enabledBorder: _border(AuthColors.fieldBorder.withValues(alpha: 0)),
-            focusedBorder: _border(AuthColors.primary, 1.6),
+            enabledBorder: _border(enabledBorderColor),
+            focusedBorder: _border(focusedColor, 1.6),
             errorBorder: _border(errorColor),
             focusedErrorBorder: _border(errorColor, 1.6),
           ),

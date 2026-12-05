@@ -214,6 +214,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
               child: Column(
                 children: [
                   AuthTextField(
+                    themeAware: true,
                     label: 'Nama Akun',
                     hint: 'Nama lengkap',
                     icon: Icons.person_outline,
@@ -225,6 +226,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
                   ),
                   const SizedBox(height: 16),
                   AuthTextField(
+                    themeAware: true,
                     label: 'Email',
                     hint: 'user@email.com',
                     icon: Icons.email_outlined,
@@ -236,6 +238,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
                   ),
                   const SizedBox(height: 16),
                   AuthTextField(
+                    themeAware: true,
                     label: 'Nomor Telepon',
                     hint: '+628123456789',
                     helper:
@@ -273,6 +276,10 @@ class _EditProfilePageState extends State<EditProfilePage> {
                         ? null
                         : _sendCode,
                     icon: const Icon(Icons.sms_outlined),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: pal.primary,
+                      side: BorderSide(color: pal.primary),
+                    ),
                     label: Text(
                       _verificationId == null
                           ? 'Kirim Kode Verifikasi'
@@ -282,6 +289,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
                   if (_verificationId != null) ...[
                     const SizedBox(height: 12),
                     AuthTextField(
+                      themeAware: true,
                       label: 'Kode Verifikasi',
                       hint: '6 digit dari SMS',
                       icon: Icons.password_outlined,

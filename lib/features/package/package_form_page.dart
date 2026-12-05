@@ -465,12 +465,19 @@ class _PackageFormPageState extends State<PackageFormPage> {
     final now = DateTime.now();
     final endPassed = _endDate.isBefore(DateUtils.dateOnly(now));
 
+    // Paket yang kuotanya sudah habis tidak boleh kembali ACTIVE hanya karena
+    // form disimpan ulang.
+    final usedForStatus = _isEditing
+        ? context.read<PackageProvider>().usedBytesFor(_editingPackageId)
+        : initialUsedBytes;
+    final quotaExhausted = totalBytes > 0 && usedForStatus >= totalBytes;
+
     final PackageStatus status;
     if (_editing?.status == PackageStatus.archived) {
       status = PackageStatus.archived;
     } else if (endPassed) {
       status = PackageStatus.expired;
-    } else if (_isActive) {
+    } else if (_isActive && !quotaExhausted) {
       status = PackageStatus.active;
     } else {
       status = PackageStatus.inactive;
@@ -1215,7 +1222,7 @@ class _PackageFormPageState extends State<PackageFormPage> {
       builder: (context, provider, categoryProvider, child) {
         return Scaffold(
           backgroundColor: PkgPalette.of(context).bg,
-          appBar: const PkgAppBar(title: 'Paket Kuota'),
+          appBar: PkgAppBar(title: _isEditing ? 'Edit Paket' : 'Tambah Paket'),
           body: Form(
             key: _formKey,
             child: ListView(

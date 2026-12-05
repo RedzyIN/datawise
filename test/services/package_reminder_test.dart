@@ -56,7 +56,9 @@ void main() {
   late PackageReminderService service;
 
   setUp(() {
-    packages = InMemoryPackageRepository();
+    // Jam repository disamakan dengan jam service agar masa aktif fixture
+    // tetap valid kapan pun pengujian dijalankan.
+    packages = InMemoryPackageRepository(clock: () => now);
     settings = InMemorySettingsRepository();
     notifications = _FakeNotifications();
     service = PackageReminderService(

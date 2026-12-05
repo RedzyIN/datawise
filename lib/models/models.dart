@@ -6,6 +6,7 @@ export 'classification_rule.dart';
 export 'data_limit_setting.dart';
 export 'data_package.dart';
 export 'date_codec.dart';
+export 'package_lifecycle.dart';
 export 'enums.dart';
 export 'planner_result.dart';
 export 'quota_category.dart';

@@ -16,7 +16,9 @@ void main() {
   final defaultEnd = DateTime(2026, 12, 1);
 
   setUp(() {
-    packages = InMemoryPackageRepository();
+    // Jam repository dipatok ke tanggal skenario agar paket aktif pada fixture
+    // tidak bergantung pada tanggal kalender saat pengujian dijalankan.
+    packages = InMemoryPackageRepository(clock: () => today);
     categories = InMemoryQuotaCategoryRepository(packages);
   });
 
