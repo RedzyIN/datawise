@@ -544,10 +544,12 @@ class _PackageDetailPageState extends State<PackageDetailPage> {
         _ensureCategories(package.id!);
         _ensureUsage(package);
 
-        final expired = package.isExpiredAt();
+        final lifecycle = provider.lifecycleOf(package);
+        final expired = lifecycle == PackageLifecycle.expired;
         final archived = package.isArchived;
-        final isActive = package.status == PackageStatus.active && !expired;
-        final canActivate = !isActive && !expired && !archived;
+        final exhausted = lifecycle == PackageLifecycle.quotaExhausted;
+        final isActive = lifecycle == PackageLifecycle.active;
+        final canActivate = !isActive && !expired && !archived && !exhausted;
         final frac = timeLeftFraction(package);
         final pct = (frac * 100).round();
         final (value, unit) = splitBytes(package.advertisedTotalQuotaBytes);
@@ -633,7 +635,7 @@ class _PackageDetailPageState extends State<PackageDetailPage> {
                   children: [
                     Row(
                       children: [
-                        PkgStatusPill(package),
+                        PkgStatusPill(package, usedBytes: usedBytes),
                         const Spacer(),
                         if ((package.operatorName ?? '').isNotEmpty)
                           Flexible(
@@ -892,7 +894,7 @@ class _PackageDetailPageState extends State<PackageDetailPage> {
                     _infoRow(
                       Icons.verified_outlined,
                       'Status',
-                      PkgStatusPill.labelOf(package),
+                      PkgStatusPill.labelOf(package, usedBytes: usedBytes),
                     ),
                     Divider(height: 1, color: PkgPalette.of(context).chip),
                     _infoRow(
@@ -956,6 +958,18 @@ class _PackageDetailPageState extends State<PackageDetailPage> {
                   bg: PkgPalette.of(context).primary,
                   fg: PkgPalette.of(context).onPrimary,
                   onTap: provider.isLoading ? null : () => _setActive(package),
+                ),
+                const SizedBox(height: 10),
+              ],
+              if (exhausted) ...[
+                Text(
+                  'Kuota paket ini sudah habis sehingga tidak dipakai lagi '
+                  'untuk pencatatan penggunaan. Perbarui total kuota bila ingin '
+                  'mengaktifkannya kembali.',
+                  style: TextStyle(
+                    color: PkgPalette.of(context).warning,
+                    fontSize: 12,
+                  ),
                 ),
                 const SizedBox(height: 10),
               ],

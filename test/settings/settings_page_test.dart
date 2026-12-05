@@ -242,6 +242,25 @@ void main() {
     expect(find.textContaining('Gagal mengekspor data'), findsOneWidget);
   });
 
+  testWidgets('Lihat Profil berada di atas logout dan membuka halaman profil', (
+    tester,
+  ) async {
+    await pumpPage(tester);
+
+    expect(find.text('Lihat Profil'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('Lihat Profil')).dy,
+      lessThan(tester.getTopLeft(find.text('Keluar dari Akun')).dy),
+    );
+
+    await tester.tap(find.text('Lihat Profil'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Profil Pengguna'), findsOneWidget);
+    expect(find.byKey(const ValueKey('header-avatar')), findsNothing);
+    expect(auth.logoutCalls, 0);
+  });
+
   testWidgets('logout hanya mengakhiri sesi, data akun tetap ada', (
     tester,
   ) async {

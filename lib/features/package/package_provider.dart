@@ -103,12 +103,20 @@ class PackageProvider extends ChangeNotifier {
     await _loadUsageTotals(_packages);
   }
 
-  /// Paket utama (ACTIVE) yang belum kedaluwarsa.
+  /// Status tampilan paket dari satu sumber logika: status database, tanggal,
+  /// dan sisa kuota. Dipakai seluruh halaman agar badge selalu konsisten.
+  PackageLifecycle lifecycleOf(DataPackage package, {DateTime? now}) =>
+      resolvePackageLifecycle(
+        package,
+        usedBytes: usedBytesFor(package.id),
+        now: now,
+      );
+
+  /// Paket utama yang benar-benar masih ACTIVE: belum kedaluwarsa, sudah
+  /// memasuki tanggal mulai, dan kuotanya belum habis.
   DataPackage? get activePackage {
     for (final package in _packages) {
-      if (package.status == PackageStatus.active && !package.isExpiredAt()) {
-        return package;
-      }
+      if (lifecycleOf(package) == PackageLifecycle.active) return package;
     }
     return null;
   }
@@ -137,6 +145,7 @@ class PackageProvider extends ChangeNotifier {
 
       await _repository.markExpired(userId);
       await _reload(userId);
+      await _deactivateExhaustedPackages(userId);
     } on AppException catch (e) {
       _errorMessage = e.message;
     } catch (_) {
@@ -145,6 +154,32 @@ class PackageProvider extends ChangeNotifier {
       _isLoading = false;
       notifyListeners();
     }
+  }
+
+  /// Menandai paket ACTIVE yang kuotanya sudah habis menjadi INACTIVE.
+  ///
+  /// Paket TIDAK diarsipkan dan tidak dihapus: riwayat pemakaian serta seluruh
+  /// datanya tetap tersimpan, hanya tidak dipakai lagi untuk pencatatan
+  /// penggunaan berikutnya. Statusnya kembali terlihat sebagai "Kuota Habis"
+  /// karena status tampilan dihitung dari sisa kuota, bukan dari kolom status.
+  Future<void> _deactivateExhaustedPackages(String userId) async {
+    final now = DateTime.now();
+    var changed = false;
+
+    for (final package in _packages) {
+      if (package.id == null) continue;
+      if (package.status != PackageStatus.active) continue;
+      if (lifecycleOf(package, now: now) != PackageLifecycle.quotaExhausted) {
+        continue;
+      }
+
+      await _repository.update(
+        package.copyWith(status: PackageStatus.inactive, updatedAt: now),
+      );
+      changed = true;
+    }
+
+    if (changed) await _reload(userId);
   }
 
   /// [categories] disimpan bersamaan dengan paket dalam satu transaksi,
@@ -242,6 +277,17 @@ class PackageProvider extends ChangeNotifier {
         throw const AppException(
           AppException.validation,
           'Data paket tidak valid.',
+        );
+      }
+
+      final package = await _ownedPackage(packageId, userId);
+
+      // Paket yang kuotanya habis tidak boleh dipakai untuk pencatatan baru.
+      if (lifecycleOf(package) == PackageLifecycle.quotaExhausted) {
+        throw const AppException(
+          AppException.validation,
+          'Kuota paket ini sudah habis. Perbarui total kuota paket sebelum '
+          'menjadikannya paket utama.',
         );
       }
 

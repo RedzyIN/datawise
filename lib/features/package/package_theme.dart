@@ -185,12 +185,14 @@ class PkgAvatar extends StatelessWidget {
   }
 }
 
-/// App bar halaman: back, judul, avatar profil.
+/// App bar halaman: tombol kembali + judul.
+///
+/// Header ini sengaja tidak menampilkan avatar profil karena dipakai halaman
+/// form/detail yang bukan halaman utama.
 class PkgAppBar extends StatelessWidget implements PreferredSizeWidget {
-  const PkgAppBar({super.key, required this.title, this.onAvatarTap});
+  const PkgAppBar({super.key, required this.title});
 
   final String title;
-  final VoidCallback? onAvatarTap;
 
   @override
   Size get preferredSize => const Size.fromHeight(56);
@@ -227,7 +229,6 @@ class PkgAppBar extends StatelessWidget implements PreferredSizeWidget {
                     ),
                   ),
                 ),
-                PkgAvatar(onTap: onAvatarTap),
               ],
             ),
           ),
@@ -341,18 +342,22 @@ class PkgPill extends StatelessWidget {
   }
 }
 
-/// Badge status paket: utama/tambahan, kedaluwarsa, diarsipkan.
+/// Badge status paket.
+///
+/// Status diambil dari [resolvePackageLifecycle] sehingga badge, daftar paket,
+/// riwayat, dan detail paket selalu konsisten. [usedBytes] adalah pemakaian
+/// efektif paket; wajib diisi agar status "Kuota Habis" dapat ditentukan.
 class PkgStatusPill extends StatelessWidget {
-  const PkgStatusPill(this.package, {super.key});
+  const PkgStatusPill(this.package, {super.key, this.usedBytes = 0});
 
   final DataPackage package;
+  final int usedBytes;
 
-  static String labelOf(DataPackage p) {
-    if (p.isArchived) return 'Diarsipkan';
-    if (p.isExpiredAt()) return 'Kedaluwarsa';
+  PackageLifecycle get lifecycle =>
+      resolvePackageLifecycle(package, usedBytes: usedBytes);
 
-    return p.status == PackageStatus.active ? 'Paket Utama' : 'Paket Tambahan';
-  }
+  static String labelOf(DataPackage p, {int usedBytes = 0}) =>
+      resolvePackageLifecycle(p, usedBytes: usedBytes).label;
 
   @override
   Widget build(BuildContext context) {
@@ -361,21 +366,26 @@ class PkgStatusPill extends StatelessWidget {
     final Color bg;
     final Color fg;
 
-    if (package.isArchived) {
-      bg = pal.archivedBg;
-      fg = pal.archivedFg;
-    } else if (package.isExpiredAt()) {
-      bg = pal.expiredBg;
-      fg = pal.expiredFg;
-    } else if (package.status == PackageStatus.active) {
-      bg = pal.accent;
-      fg = pal.primary;
-    } else {
-      bg = pal.chip;
-      fg = pal.primary;
+    switch (lifecycle) {
+      case PackageLifecycle.archived:
+        bg = pal.archivedBg;
+        fg = pal.archivedFg;
+      case PackageLifecycle.expired:
+        bg = pal.expiredBg;
+        fg = pal.expiredFg;
+      case PackageLifecycle.quotaExhausted:
+        bg = pal.warningBg;
+        fg = pal.warning;
+      case PackageLifecycle.active:
+        bg = pal.accent;
+        fg = pal.primary;
+      case PackageLifecycle.notStarted:
+      case PackageLifecycle.inactive:
+        bg = pal.chip;
+        fg = pal.primary;
     }
 
-    return PkgPill(labelOf(package), bg: bg, fg: fg);
+    return PkgPill(lifecycle.label, bg: bg, fg: fg);
   }
 }
 

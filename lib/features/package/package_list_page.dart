@@ -82,7 +82,7 @@ class _PackageListPageState extends State<PackageListPage> {
         final all = [...provider.packages]
           ..sort((a, b) {
             int rank(DataPackage p) =>
-                p.status == PackageStatus.active && _isRunning(p) ? 0 : 1;
+                provider.lifecycleOf(p) == PackageLifecycle.active ? 0 : 1;
             return rank(a).compareTo(rank(b));
           });
 
@@ -365,13 +365,14 @@ class _PackageListPageState extends State<PackageListPage> {
   }
 
   Widget _runningCard(DataPackage p) {
-    final isMain = p.status == PackageStatus.active;
+    final packageProvider = context.read<PackageProvider>();
+    final lifecycle = packageProvider.lifecycleOf(p);
     final frac = timeLeftFraction(p);
     final (value, unit) = splitBytes(p.advertisedTotalQuotaBytes);
 
     // Pemakaian dihitung oleh Provider dari catatan pemakaian yang sama
     // dengan Dashboard, sehingga tidak dihitung dua kali.
-    final used = context.read<PackageProvider>().usedBytesFor(p.id);
+    final used = packageProvider.usedBytesFor(p.id);
     final remaining = p.advertisedTotalQuotaBytes - used < 0
         ? 0
         : p.advertisedTotalQuotaBytes - used;
@@ -411,7 +412,7 @@ class _PackageListPageState extends State<PackageListPage> {
                 ),
               ),
               const SizedBox(width: 10),
-              PkgStatusPill(p),
+              PkgStatusPill(p, usedBytes: used),
             ],
           ),
           const SizedBox(height: 12),
@@ -541,7 +542,12 @@ class _PackageListPageState extends State<PackageListPage> {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  isMain ? 'Paket utama aktif' : 'Paket tambahan',
+                  switch (lifecycle) {
+                    PackageLifecycle.active => 'Paket utama aktif',
+                    PackageLifecycle.quotaExhausted =>
+                      'Kuota habis, tambahkan paket baru',
+                    _ => 'Paket tambahan',
+                  },
                   style: TextStyle(
                     color: PkgPalette.of(context).text,
                     fontSize: 13,
@@ -668,7 +674,10 @@ class _PackageListPageState extends State<PackageListPage> {
               ),
             ),
             const SizedBox(width: 8),
-            PkgStatusPill(p),
+            PkgStatusPill(
+              p,
+              usedBytes: context.read<PackageProvider>().usedBytesFor(p.id),
+            ),
           ],
         ),
       ),
