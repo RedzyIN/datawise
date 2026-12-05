@@ -98,7 +98,9 @@ void main() {
   setUp(() async {
     now = today;
 
-    packages = InMemoryPackageRepository();
+    // Jam repository dipatok ke tanggal skenario agar paket aktif pada fixture
+    // tidak bergantung pada tanggal kalender saat pengujian dijalankan.
+    packages = InMemoryPackageRepository(clock: () => now);
     categories = InMemoryQuotaCategoryRepository(packages);
     usage = InMemoryUsageRepository(packages, categories);
     alerts = InMemoryAlertRepository(packages);

@@ -25,7 +25,9 @@ void main() {
 
     helper = DbHelper.forTesting(path);
 
-    packages = SqlitePackageRepository(helper);
+    // Jam repository dipatok ke tanggal skenario agar validasi masa aktif paket
+    // tidak bergantung pada tanggal kalender saat pengujian dijalankan.
+    packages = SqlitePackageRepository(helper, () => DateTime(2026, 11, 12));
     categories = SqliteQuotaCategoryRepository(helper);
     usage = SqliteUsageRepository(helper);
     dbRules = SqliteClassificationRuleRepository(helper);

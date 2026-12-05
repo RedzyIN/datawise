@@ -49,8 +49,10 @@ void main() {
       const AppUser(uid: 'firebase-user-1', email: 'old@example.com'),
     );
 
-    final packages = SqlitePackageRepository(helper);
+    // Jam repository dipatok ke tanggal skenario agar paket aktif pada fixture
+    // tidak bergantung pada tanggal kalender saat pengujian dijalankan.
     final now = DateTime(2026, 11, 15);
+    final packages = SqlitePackageRepository(helper, () => now);
     await packages.add(
       DataPackage(
         userId: 'firebase-user-1',
