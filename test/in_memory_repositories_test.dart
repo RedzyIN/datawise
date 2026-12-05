@@ -8,15 +8,17 @@ DataPackage createPackage({
   String userId = 'u1',
   DateTime? endDate,
 }) {
-  final now = DateTime(2026, 11, 1);
+  // Fixture memakai tanggal relatif agar paket aktif selalu berada di dalam
+  // masa berlakunya, kapan pun pengujian dijalankan.
+  final now = DateTime.now();
 
   return DataPackage(
     userId: userId,
     packageName: 'Paket',
     operatorName: 'Operator',
     advertisedTotalQuotaBytes: 10000000000,
-    startDate: DateTime(2026, 11, 1),
-    endDate: endDate ?? DateTime(2026, 12, 1),
+    startDate: now.subtract(const Duration(days: 30)),
+    endDate: endDate ?? now.add(const Duration(days: 30)),
     status: status,
     createdAt: now,
     updatedAt: now,
@@ -150,6 +152,43 @@ void main() {
       expect(changed, 1);
       expect((await repo.getById(oldId))!.status, PackageStatus.expired);
       expect((await repo.getById(okId))!.status, PackageStatus.inactive);
+    });
+
+    test('validasi masa aktif memakai jam yang disuntikkan', () async {
+      final repo = InMemoryPackageRepository(
+        clock: () => DateTime(2026, 11, 1),
+      );
+
+      final activeId = await repo.add(
+        DataPackage(
+          userId: 'u1',
+          packageName: 'Paket Aktif',
+          advertisedTotalQuotaBytes: 10000000000,
+          startDate: DateTime(2026, 11, 1),
+          endDate: DateTime(2026, 11, 30),
+          status: PackageStatus.active,
+          createdAt: DateTime(2026, 11, 1),
+          updatedAt: DateTime(2026, 11, 1),
+        ),
+      );
+
+      expect((await repo.getById(activeId))!.status, PackageStatus.active);
+
+      await expectLater(
+        repo.add(
+          DataPackage(
+            userId: 'u1',
+            packageName: 'Paket Lewat',
+            advertisedTotalQuotaBytes: 10000000000,
+            startDate: DateTime(2026, 9, 1),
+            endDate: DateTime(2026, 9, 30),
+            status: PackageStatus.active,
+            createdAt: DateTime(2026, 9, 1),
+            updatedAt: DateTime(2026, 9, 1),
+          ),
+        ),
+        throwsA(isA<AppException>()),
+      );
     });
 
     test('kuota awal terpakai dihitung sebagai riwayat pemakaian', () async {

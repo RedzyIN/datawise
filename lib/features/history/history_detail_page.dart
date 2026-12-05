@@ -82,31 +82,13 @@ class _HistoryDetailPageState extends State<HistoryDetailPage> {
     return '$dateText, $hour:$minute';
   }
 
-  String _statusLabel(PackageStatus status) {
-    switch (status) {
-      case PackageStatus.active:
-        return 'Aktif';
-      case PackageStatus.inactive:
-        return 'Tidak Aktif';
-      case PackageStatus.expired:
-        return 'Kedaluwarsa';
-      case PackageStatus.archived:
-        return 'Diarsipkan';
-    }
-  }
-
-  Color _statusColor(PackageStatus status) {
-    switch (status) {
-      case PackageStatus.active:
-        return pal.success;
-      case PackageStatus.inactive:
-        return pal.muted;
-      case PackageStatus.expired:
-        return pal.danger;
-      case PackageStatus.archived:
-        return pal.muted;
-    }
-  }
+  Color _statusColor(PackageLifecycle lifecycle) => switch (lifecycle) {
+    PackageLifecycle.active => pal.success,
+    PackageLifecycle.expired => pal.danger,
+    PackageLifecycle.quotaExhausted => pal.warningInk,
+    PackageLifecycle.archived => pal.muted,
+    PackageLifecycle.notStarted || PackageLifecycle.inactive => pal.muted,
+  };
 
   Future<void> _retry() async {
     await context.read<HistoryDetailProvider>().load(widget.package.id);
@@ -152,12 +134,17 @@ class _HistoryDetailPageState extends State<HistoryDetailPage> {
 
   Widget _buildContent(HistoryDetailData data) {
     final package = widget.package;
-    final statusColor = _statusColor(package.status);
+    // Status memakai sumber logika yang sama dengan daftar dan badge paket.
+    final lifecycle = resolvePackageLifecycle(
+      package,
+      usedBytes: data.totalUsedBytes,
+    );
+    final statusColor = _statusColor(lifecycle);
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
       children: [
-        _buildPackageCard(package, statusColor),
+        _buildPackageCard(package, lifecycle, statusColor),
         const SizedBox(height: 20),
         _buildUsageSummary(data),
         const SizedBox(height: 20),
@@ -168,7 +155,11 @@ class _HistoryDetailPageState extends State<HistoryDetailPage> {
     );
   }
 
-  Widget _buildPackageCard(DataPackage package, Color statusColor) {
+  Widget _buildPackageCard(
+    DataPackage package,
+    PackageLifecycle lifecycle,
+    Color statusColor,
+  ) {
     return _buildCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -187,7 +178,7 @@ class _HistoryDetailPageState extends State<HistoryDetailPage> {
                 ),
               ),
               const SizedBox(width: 10),
-              _buildStatusChip(_statusLabel(package.status), statusColor),
+              _buildStatusChip(lifecycle.label, statusColor),
             ],
           ),
           const SizedBox(height: 8),

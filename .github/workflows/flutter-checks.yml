@@ -4,7 +4,10 @@ on:
   pull_request:
     branches: [develop]
   push:
-    branches: [develop, feat/frozen-data-contract-implementation]
+    branches:
+      - develop
+      - feat/frozen-data-contract-implementation
+      - integrasi/aplikasi-per-fitur
 
 jobs:
   analyze-and-test:

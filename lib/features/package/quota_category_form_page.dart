@@ -494,7 +494,9 @@ class _QuotaCategoryFormPageState extends State<QuotaCategoryFormPage> {
 
         return Scaffold(
           backgroundColor: PkgPalette.of(context).bg,
-          appBar: const PkgAppBar(title: 'Kategori Kuota'),
+          appBar: PkgAppBar(
+            title: _isEditing ? 'Edit Kategori Kuota' : 'Tambah Kategori Kuota',
+          ),
           body: Form(
             key: _formKey,
             child: ListView(

@@ -75,7 +75,9 @@ void main() {
 
   setUp(() async {
     tempDir = await Directory.systemTemp.createTemp('datawise_export_test');
-    packages = InMemoryPackageRepository();
+    // Jam repository dipatok ke tanggal skenario agar paket aktif pada fixture
+    // tidak bergantung pada tanggal kalender saat pengujian dijalankan.
+    packages = InMemoryPackageRepository(clock: () => DateTime(2026, 11, 15));
     categories = InMemoryQuotaCategoryRepository(packages);
     rules = InMemoryClassificationRuleRepository(packages, categories);
     usage = InMemoryUsageRepository(packages, categories, rules);

@@ -3,7 +3,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/theme.dart';
-import '../../shared/widgets/datawise_header.dart';
+import '../../shared/widgets/simple_page_header.dart';
 
 const double _k = 1.2;
 double _u(double value) => value * _k;
@@ -15,11 +15,11 @@ BoxDecoration profileCardDecoration(AppPageColors pal) {
     border: Border.all(color: pal.line),
     boxShadow: pal.isDark
         ? null
-        : const [
+        : [
             BoxShadow(
-              color: Color(0x0F00695C),
+              color: pal.primary.withValues(alpha: 0.08),
               blurRadius: 14,
-              offset: Offset(0, 4),
+              offset: const Offset(0, 4),
             ),
           ],
   );
@@ -47,9 +47,11 @@ class ProfileScaffold extends StatelessWidget {
         child: SafeArea(
           child: Column(
             children: [
-              DatawiseHeader(
-                pageLabel: title,
-                onBack: () => Navigator.pop(context),
+              // Header sederhana: halaman pengelolaan akun tidak menampilkan
+              // avatar, nama pengguna, lonceng, atau dropdown akun.
+              SimplePageHeader(
+                title: title,
+                onBack: () => Navigator.maybePop(context),
               ),
               Expanded(
                 child: SingleChildScrollView(
